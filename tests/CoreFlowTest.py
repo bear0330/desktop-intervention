@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: BSD-3-Clause
+import asyncio
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import httpx
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from desktop_intervention.Contracts import DisplayResource
+
+
+class SubstituteServer(ThreadingHTTPServer):
+    def __init__(self, address, handler):
+        super().__init__(address, handler)
+        self.commands = []
+
+
+class NegativeScreenSubstitute(BaseHTTPRequestHandler):
+    def do_POST(self):
+        command = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        self.server.commands.append(command)
+        body = b"Ok.\r\n"
+        if command == "SET Red":
+            body = b"Effect not found.\r\n"
+
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def _availablePort():
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            return listener.getsockname()[1]
+
+    def _stopProcess(self):
+        self.process.terminate()
+        try:
+            self.process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+            raise
+
+    def _stopSubstitute(self):
+        self.substitute.shutdown()
+        self.substitute.server_close()
+        self.thread.join(timeout=5)
+
+    async def _waitFor(self, predicate, timeout=10):
+        deadline = asyncio.get_running_loop().time() + timeout
+        while asyncio.get_running_loop().time() < deadline:
+            if await predicate():
+                return
+            await asyncio.sleep(0.1)
+
+        self.fail("Expected condition did not occur before timeout")
+
+    async def _ready(self):
+        try:
+            response = await self.client.get(DisplayResource.EFFECTS)
+            return response.status_code == 200
+        except httpx.ConnectError:
+            return False
+
+    async def _restored(self):
+        response = await self.client.get(DisplayResource.INTERVENTION)
+        response.raise_for_status()
+        return response.json()["mode"] is None
+
+    async def asyncSetUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        upstreamURL = os.environ.get("DESKTOP_INTERVENTION_TEST_NEGATIVESCREEN_URL")
+        self.substitute = None
+        if not upstreamURL:
+            self.substitute = SubstituteServer(("127.0.0.1", 0), NegativeScreenSubstitute)
+            self.thread = threading.Thread(target=self.substitute.serve_forever, daemon=True)
+            self.thread.start()
+            self.addCleanup(self._stopSubstitute)
+            upstreamURL = f"http://127.0.0.1:{self.substitute.server_port}/"
+
+        port = self._availablePort()
+        config = Path(temporary.name) / "config.json"
+        config.write_text(json.dumps({"api_port": port, "negative_screen_url": upstreamURL}), encoding="utf-8")
+        token = secrets.token_hex(32)
+        self.environment = dict(os.environ, DESKTOP_INTERVENTION_CONFIG=str(config),
+                                DESKTOP_INTERVENTION_TOKEN=token, DESKTOP_INTERVENTION_API_URL=f"http://127.0.0.1:{port}")
+
+        self.process = subprocess.Popen([sys.executable, "-m", "desktop_intervention.API"], env=self.environment)
+        self.addCleanup(self._stopProcess)
+        self.client = httpx.AsyncClient(base_url=self.environment["DESKTOP_INTERVENTION_API_URL"],
+                                       headers={"Authorization": f"Bearer {token}"}, trust_env=False)
+        self.addAsyncCleanup(self.client.aclose)
+        await self._waitFor(self._ready)
+        self.addAsyncCleanup(self.client.delete, DisplayResource.INTERVENTION)
+
+    async def testAssistantInterventionCore(self):
+        """An assistant discovers, applies, replaces and releases an effect through real MCP and HTTP."""
+        parameters = StdioServerParameters(command=sys.executable, args=["-m", "desktop_intervention.MCP"],
+                                           env=self.environment)
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                tools = await session.list_tools()
+                self.assertIn("setDisplayEffect", [tool.name for tool in tools.tools], "MCP must expose the display tool")
+                result = await session.call_tool("listDisplayEffects", {})
+                self.assertFalse(result.isError, "MCP must retrieve the API capabilities")
+
+                result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 15})
+                self.assertFalse(result.isError, "Authorized grayscale must succeed")
+                response = await self.client.get(DisplayResource.INTERVENTION)
+                self.assertEqual(response.json()["mode"], "grayscale", "API must track the requested effect")
+
+                denied = await self.client.put(DisplayResource.INTERVENTION, headers={"Authorization": "Bearer wrong"},
+                                               json={"mode": "inversion", "durationSeconds": 15})
+                self.assertEqual(denied.status_code, 401, "An unauthorized assistant must not change the effect")
+                invalid = await self.client.put(DisplayResource.INTERVENTION,
+                                                json={"mode": "inversion", "durationSeconds": 901})
+                self.assertEqual(invalid.status_code, 422, "Unbounded effects must be rejected")
+
+                result = await session.call_tool("setDisplayEffect", {"mode": "inversion", "durationSeconds": 2})
+                self.assertFalse(result.isError, "The assistant must be able to replace an active effect")
+                await self._waitFor(self._restored)
+
+                result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 15})
+                self.assertFalse(result.isError, "A new effect must be possible after expiration")
+                result = await session.call_tool("restoreDisplay", {})
+                self.assertFalse(result.isError, "Explicit restoration must succeed")
+                self.assertTrue(await self._restored(), "The managed lease must be cleared")
+
+        if self.substitute is not None:
+            self.assertEqual(self.substitute.commands,
+                             ["SET Grayscale", "ENABLE", "SET Simple Inversion", "ENABLE", "DISABLE",
+                              "SET Grayscale", "ENABLE", "DISABLE"], "Backend commands must match the entire user flow")
+
+    async def testRejectedEffectDoesNotLeaveAnActiveLease(self):
+        """An external effect rejection must be reported and restored."""
+        if self.substitute is None:
+            self.skipTest("This scenario requires the isolated rejection substitute")
+
+        response = await self.client.put(DisplayResource.INTERVENTION, json={"mode": "red", "durationSeconds": 15})
+        self.assertEqual(response.status_code, 502, "A rejected NegativeScreen command must not report success")
+        self.assertTrue(await self._restored(), "A failed apply must not leave an active lease")
+        self.assertEqual(self.substitute.commands, ["SET Red", "DISABLE"], "Rollback must disable the display effect")

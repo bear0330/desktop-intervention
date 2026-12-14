@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "desktop-intervention"
+version = "0.1.0"
+description = "A local desktop intervention API and independent MCP client."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "BSD-3-Clause"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+    "httpx>=0.28,<1",
+    "mcp>=1.9,<2",
+    "mcp-install>=0.3.1,<1",
+]
+
+[project.scripts]
+desktop-intervention-api = "desktop_intervention.API:main"
+desktop-intervention-mcp = "desktop_intervention.MCP:main"
+desktop-intervention-install = "mcp_install.Install:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/desktop_intervention"]
