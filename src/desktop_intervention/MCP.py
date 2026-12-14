@@ -1,3 +1,5 @@
+import argparse
+
 from mcp.server.fastmcp import FastMCP
 
 from .APIClient import APIClient
@@ -29,6 +31,9 @@ class DesktopMCP:
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Desktop Intervention MCP server (stdio)")
+    parser.parse_args()
+
     DesktopMCP(APIClient(ClientSettings.load())).server.run(transport="stdio")
 
 

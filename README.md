@@ -80,11 +80,12 @@ Run `desktop-intervention-mcp` with DESKTOP_INTERVENTION_TOKEN and optionally DE
 Register with the existing [mcp-install](https://github.com/nuwainfo/mcp-install) package, from this repository root:
 
 ```powershell
+$env:DESKTOP_INTERVENTION_MCP_BINARY = (Get-Command desktop-intervention-mcp).Source
 desktop-intervention-install --app-config install.config.json --target codex --print
 desktop-intervention-install --app-config install.config.json --target codex
 ```
 
-Select the actual assistant target. For local development, use an absolute executable path with the installer's supported entrypoint options if the registered uvx distribution is not published. Review the generated command before installation. The installer may store the forwarded token in the assistant configuration; protect that file.
+Select the actual assistant target. The binary environment variable registers the installed virtual environment executable directly; keep that environment available. Without it, mcp-install uses uvx and requires an available distribution or explicit --from source. Review the generated command before installation. The installer may store the forwarded token in the assistant configuration; protect that file.
 
 MCP tools: listDisplayEffects, getDisplayStatus, setDisplayEffect, restoreDisplay. For remote assistants, use an authenticated HTTPS tunnel to the intervention API only, never to NegativeScreen itself. Keep the bearer token and add tunnel-side access controls. Tunnel deployment is not included in v0.1.
 
