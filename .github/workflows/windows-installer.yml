@@ -49,6 +49,13 @@ jobs:
           version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: python -m pip install . "pyinstaller>=6.12,<7"
+      - name: Build isolated NirCmd executable
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP 'NirCmd fixture'
+          python -m PyInstaller --noconfirm --onedir --name nircmd-test --distpath "$fixture" --workpath "$fixture/build" --specpath "$fixture" tests/fixtures/NirCmdSubstitute.py
+          if ($LASTEXITCODE -ne 0) { throw 'NirCmd substitute build failed' }
+          "DESKTOP_INTERVENTION_TEST_NIRCMD=$fixture/nircmd-test/nircmd-test.exe" >> $env:GITHUB_ENV
       - run: python -m unittest discover -s tests -p "*Test.py" -v
       - run: choco install nsis --yes --no-progress
       - run: python scripts/Build.py
@@ -93,7 +100,6 @@ jobs:
           (Get-Content tests/fixtures/NegativeScreenSubstitute.py -Raw).Replace('PORT = 8990', "PORT = $port") | Set-Content $fixture
           $tools = Join-Path $installDir 'tools'
           New-Item -ItemType Directory -Path $tools -Force | Out-Null
-          Copy-Item (Get-Command python).Source (Join-Path $tools 'NegativeScreen.exe')
           $backend = Start-Process python -ArgumentList ('"{0}"' -f $fixture) -WorkingDirectory $installDir -PassThru
           try {
           @{
@@ -130,6 +136,10 @@ jobs:
 
           $before = @(Get-ClientSnapshot)
           Invoke-Setup
+          foreach ($tool in @('NegativeScreen.exe', 'nircmd.exe', 'distributions/NegativeScreen-2.6.1.zip', 'distributions/nircmd-2.87.zip')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $tools $tool))) { throw "Automatic provisioning did not install $tool" }
+          }
+          $originalNirCmdHash = (Get-FileHash (Join-Path $tools 'nircmd.exe')).Hash
           if (Compare-Object $before @(Get-ClientSnapshot)) { throw 'Fresh setup modified AI client configuration' }
           $taskName = 'Desktop Intervention-' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           $task = Get-ScheduledTask -TaskName $taskName
@@ -148,6 +158,26 @@ jobs:
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_TOKEN = $token
           python -m unittest tests.InstalledRuntimeTest -v
           if ($LASTEXITCODE -ne 0) { throw 'Installed runtime flow failed' }
+
+          # Use a selected executable to test bounded side effects without disturbing the CI desktop.
+          $configPath = Join-Path $installDir 'config.json'
+          $config = Get-Content $configPath -Raw | ConvertFrom-Json
+          $config.nircmd_executable = $env:DESKTOP_INTERVENTION_TEST_NIRCMD
+          $config | ConvertTo-Json | Set-Content $configPath
+          Invoke-Setup
+          if ((Get-Content $configPath -Raw | ConvertFrom-Json).nircmd_executable -ne $env:DESKTOP_INTERVENTION_TEST_NIRCMD) { throw 'Upgrade did not preserve the selected NirCmd executable' }
+          if ((Get-FileHash (Join-Path $tools 'nircmd.exe')).Hash -ne $originalNirCmdHash) { throw 'Upgrade modified the previously downloaded tool' }
+          $env:DESKTOP_INTERVENTION_TEST_INSTALLED_ALERT_LOG = Join-Path (Split-Path $env:DESKTOP_INTERVENTION_TEST_NIRCMD) 'alerts.jsonl'
+          python -m unittest tests.InstalledRuntimeTest -v
+          if ($LASTEXITCODE -ne 0) { throw 'Installed alert scenario failed' }
+          $background = Join-Path $installDir 'desktop-intervention-background.exe'
+          $pause = Start-Process -FilePath $background -ArgumentList 'pause' -Wait -PassThru
+          if ($pause.ExitCode -ne 0 -or -not (Test-Path (Join-Path $installDir 'pause.request'))) { throw 'Local pause failed' }
+          $headers = @{ Authorization = "Bearer $token" }
+          $paused = Invoke-RestMethod 'http://127.0.0.1:18765/api/v1/interventions' -Headers $headers
+          if (-not $paused.paused) { throw 'API did not respect local pause' }
+          $resume = Start-Process -FilePath $background -ArgumentList 'resume' -Wait -PassThru
+          if ($resume.ExitCode -ne 0 -or (Test-Path (Join-Path $installDir 'pause.request'))) { throw 'Local resume failed' }
 
           # Recreate previous automatic registrations using the real explicit installer.
           & $env:DESKTOP_INTERVENTION_TEST_BINARY install --target all --overwrite

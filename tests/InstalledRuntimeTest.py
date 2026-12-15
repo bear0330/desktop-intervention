@@ -1,4 +1,6 @@
+import asyncio
 import os
+from pathlib import Path
 import unittest
 
 import httpx
@@ -27,6 +29,29 @@ class InstalledRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 try:
                     applied = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 15})
                     self.assertFalse(applied.isError, "HTTP MCP must apply an effect through the API")
+                    logPath = os.environ.get("DESKTOP_INTERVENTION_TEST_INSTALLED_ALERT_LOG")
+                    if logPath:
+                        await self._verifyInstalledAlerts(session, Path(logPath))
                 finally:
                     restored = await session.call_tool("restoreDisplay", {})
                     self.assertFalse(restored.isError, "HTTP MCP must restore the display")
+
+    async def _verifyInstalledAlerts(self, session, logPath):
+        result = await session.call_tool("setAlert", {"kind": "dialog", "options": {
+            "message": "Installed alert test", "durationSeconds": 15}})
+        self.assertFalse(result.isError, "Installed MCP must launch the selected NirCmd executable")
+        deadline = asyncio.get_running_loop().time() + 10
+        try:
+            while asyncio.get_running_loop().time() < deadline:
+                if logPath.exists() and '"infobox"' in logPath.read_text(encoding="utf-8"):
+                    break
+
+                await asyncio.sleep(0.1)
+            else:
+                self.fail("Selected executable must receive the dialog command")
+
+            status = await session.call_tool("getInterventionStatus", {})
+            self.assertFalse(status.isError, "Installed MCP must report combined interventions")
+        finally:
+            cleared = await session.call_tool("clearAllInterventions", {})
+            self.assertFalse(cleared.isError, "Installed MCP must clear the display and alert")

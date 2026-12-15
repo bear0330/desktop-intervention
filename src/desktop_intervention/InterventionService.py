@@ -20,6 +20,7 @@ class InterventionService:
         self._alerts = alerts
         self._pausePath = pausePath
         self._lock = asyncio.Lock()
+        self._pauseApplied = False
 
     @property
     def paused(self):
@@ -74,13 +75,22 @@ class InterventionService:
     async def _advance(self):
         async with self._lock:
             if self.paused:
+                if not self._pauseApplied:
+                    self._pauseApplied = True
+                    try:
+                        await self._clear()
+                    except (AlertError, DisplayError):
+                        self._logger.exception("Local pause cleanup remains pending")
+
+                # The display's own monitor handles bounded restore retries.
                 try:
-                    await self._clear()
-                except (AlertError, DisplayError):
-                    self._logger.exception("Local pause cleanup remains pending")
+                    await self._alerts.clear()
+                except AlertError:
+                    self._logger.exception("Local alert cleanup remains pending")
 
                 return
 
+            self._pauseApplied = False
             await self._alerts.advance()
 
     async def monitor(self, stopping):
