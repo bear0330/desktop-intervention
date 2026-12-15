@@ -113,11 +113,24 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(self._stopSubstitute)
             upstreamURL = f"http://127.0.0.1:{self.substitute.server_port}/"
 
+        self.directory = Path(temporary.name)
+        self.alertLog = self.directory / "alerts.jsonl"
+        executable = os.environ.get("DESKTOP_INTERVENTION_TEST_NIRCMD")
+        if not executable and os.name == "posix":
+            fixture = Path(__file__).parent / "fixtures" / "NirCmdSubstitute.py"
+            substitute = self.directory / "nircmd"
+            substitute.write_text(f"#!{sys.executable}\n" + fixture.read_text(encoding="utf-8"), encoding="utf-8")
+            substitute.chmod(0o700)
+            executable = str(substitute)
+
+        self.alertExecutable = executable
         port = self._availablePort()
         config = Path(temporary.name) / "config.json"
-        config.write_text(json.dumps({"api_port": port, "negative_screen_url": upstreamURL}), encoding="utf-8")
+        config.write_text(json.dumps({"api_port": port, "negative_screen_url": upstreamURL,
+                                      "nircmd_executable": executable or "tools/nircmd.exe"}), encoding="utf-8")
         token = secrets.token_hex(32)
         self.environment = dict(os.environ, DESKTOP_INTERVENTION_CONFIG=str(config),
+                                DESKTOP_INTERVENTION_TEST_ALERT_LOG=str(self.alertLog),
                                 DESKTOP_INTERVENTION_TOKEN=token, DESKTOP_INTERVENTION_API_URL=f"http://127.0.0.1:{port}")
 
         binary = os.environ.get("DESKTOP_INTERVENTION_TEST_BINARY")
@@ -193,3 +206,56 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 502, "A rejected NegativeScreen command must not report success")
         self.assertTrue(await self._restored(), "A failed apply must not leave an active lease")
         self.assertEqual(self.substitute.commands, ["SET Red", "DISABLE"], "Rollback must disable the display effect")
+
+    async def testAssistantCombinesAndReleasesAlerts(self):
+        """An assistant combines a display effect and multiple independent alerts through real MCP."""
+        if not self.alertExecutable:
+            self.skipTest("Requires the configured external NirCmd substitute")
+
+        parameters = StdioServerParameters(command=self.mcpCommand[0], args=self.mcpCommand[1:],
+                                           env=self.environment)
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                result = await session.call_tool("listCapabilities", {})
+                self.assertFalse(result.isError, "Assistant must discover available capabilities")
+                result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 30})
+                self.assertFalse(result.isError, "Display intervention must remain usable")
+                for kind, options in (("beep", {"durationSeconds": 30}),
+                                      ("speech", {"durationSeconds": 30, "message": "Example text"}),
+                                      ("dialog", {"durationSeconds": 30, "message": "Example dialog"})):
+                    result = await session.call_tool("setAlert", {"kind": kind, "options": options})
+                    self.assertFalse(result.isError, f"The {kind} alert must succeed")
+
+                async def commandsStarted():
+                    if not self.alertLog.exists():
+                        return False
+                    return all(name in self.alertLog.read_text(encoding="utf-8")
+                               for name in ('"beep"', '"speak"', '"infobox"'))
+
+                await self._waitFor(commandsStarted)
+                status = (await self.client.get("/api/v1/interventions")).json()
+                self.assertEqual(status["display"]["mode"], "grayscale", "Alerts must not replace the display effect")
+                self.assertEqual(set(status["alerts"]), {"beep", "speech", "dialog"}, "Independent alerts must coexist")
+                denied = await self.client.put("/api/v1/alerts/speech", json={"message": "~$clipboard$", "durationSeconds": 5})
+                self.assertEqual(denied.status_code, 422, "NirCmd variable expansion must be rejected")
+
+                result = await session.call_tool("clearAllInterventions", {})
+                self.assertFalse(result.isError, "Assistant must be able to release all interventions")
+                status = (await self.client.get("/api/v1/interventions")).json()
+                self.assertIsNone(status["display"]["mode"], "Color must be restored")
+                self.assertEqual(status["alerts"], {}, "All owned alert processes must be stopped")
+
+                (self.directory / "pause.request").touch()
+                denied = await self.client.put("/api/v1/alerts/beep", json={"durationSeconds": 5})
+                self.assertEqual(denied.status_code, 409, "Local pause must prevent remote intervention")
+                (self.directory / "pause.request").unlink()
+                result = await self.client.put("/api/v1/alerts/notification",
+                                               json={"message": "Example", "durationSeconds": 1})
+                self.assertEqual(result.status_code, 200, "Local resume must allow a new alert")
+
+                async def alertExpired():
+                    status = (await self.client.get("/api/v1/interventions")).json()
+                    return status["alerts"] == {}
+
+                await self._waitFor(alertExpired)
