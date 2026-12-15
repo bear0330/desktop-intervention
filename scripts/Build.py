@@ -26,12 +26,8 @@ class WindowsBuild:
         raise FileNotFoundError("NSIS makensis.exe was not found")
 
     def buildBinary(self):
-        self._run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
-                   "--name", "desktop-intervention", "--collect-all", "mcp.server",
-                   "--collect-data", "mcp", "--exclude-module", "mcp.cli",
-                   "--collect-all", "mcp_install", "--collect-all", "uvicorn",
-                   "--recursive-copy-metadata", "mcp", "--recursive-copy-metadata", "mcp-install",
-                   "--copy-metadata", "desktop-intervention", "scripts/Launcher.py"])
+        self._run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
+                   "scripts/DesktopIntervention.spec"])
 
         for name in ("install.config.json", "config.example.json", "LICENSE"):
             shutil.copy2(self.root / name, self.payload / name)
