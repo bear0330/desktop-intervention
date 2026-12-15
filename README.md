@@ -130,3 +130,5 @@ Setup starts the authenticated REST and HTTP MCP runtime without registering AI 
 ### NegativeScreen effect switching
 
 NegativeScreen acknowledges SET and ENABLE before its renderer finishes switching. The adapter allows a short settling interval and reasserts the requested effect once after enabling, within the same bounded API request. The caller does not need to repeat the request. The managed lease still begins at the original request, and the API reports command acceptance, not independently verified screen colors. This mitigates the reported stale first effect; real desktop verification remains necessary.
+
+Upgrades stop the previous background task and replace the bundled `_internal` runtime rather than overlaying package metadata. The installer preserves user configuration, token, tools and logs outside that directory. CI checks the exact reported executable version before and after upgrading, including stale older distribution metadata. The setup wizard shows its version in the title.

@@ -33,7 +33,10 @@ class WindowsBuild:
             shutil.copy2(self.root / name, self.payload / name)
 
         shutil.copy2(self.root / "scripts" / "Background.ps1", self.payload / "Background.ps1")
-        self._run([str(self.payload / "desktop-intervention.exe"), "--version"])
+        result = subprocess.run([str(self.payload / "desktop-intervention.exe"), "--version"],
+                                cwd=self.root, capture_output=True, text=True, check=True)
+        if result.stdout.strip() != self.version:
+            raise RuntimeError(f"Packaged version {result.stdout.strip()} differs from {self.version}")
 
     def buildInstaller(self):
         self._run([self._findNSIS(), f"/DAPP_VERSION={self.version}", f"/DPAYLOAD={self.payload}",
