@@ -27,7 +27,21 @@ Page custom BackendPage BackendPageLeave
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Function .onInit
+    ClearErrors
+    CreateDirectory "$INSTDIR\tools"
+    ${If} ${Errors}
+        MessageBox MB_ICONSTOP "Cannot create the default tools folder:$\r$\n$INSTDIR\tools" /SD IDOK
+        Abort
+    ${EndIf}
+FunctionEnd
+
+Function OpenToolsFolder
+    ExecShell "open" "$INSTDIR\tools"
+FunctionEnd
+
 Function BrowseNegativeScreen
+    ${NSD_GetText} $PathControl $NegativeScreenPath
     nsDialogs::SelectFileDialog open "$NegativeScreenPath" "Executables (*.exe)|*.exe"
     Pop $0
     ${If} $0 != ""
@@ -47,13 +61,16 @@ ExistingConfig:
     ${If} $Dialog == error
         Abort
     ${EndIf}
-    ${NSD_CreateLabel} 0 0 100% 35u "Use the default location or browse for NegativeScreen.exe. Setup starts Desktop Intervention automatically and registers its MCP tools."
+    ${NSD_CreateLabel} 0 0 100% 40u "The default tools folder has been created. Put NegativeScreen.exe there, or browse to your existing copy. On upgrade, a blank path keeps your previous setting."
     Pop $0
     ${NSD_CreateText} 0 45u 78% 13u "$NegativeScreenPath"
     Pop $PathControl
     ${NSD_CreateButton} 80% 45u 20% 13u "Browse..."
     Pop $0
     ${NSD_OnClick} $0 BrowseNegativeScreen
+    ${NSD_CreateButton} 0 68u 100% 15u "Open default tools folder"
+    Pop $0
+    ${NSD_OnClick} $0 OpenToolsFolder
     nsDialogs::Show
 FunctionEnd
 
@@ -61,7 +78,7 @@ Function BackendPageLeave
     ${NSD_GetText} $PathControl $NegativeScreenPath
     ${If} $NegativeScreenPath != ""
         IfFileExists "$NegativeScreenPath" +3
-        MessageBox MB_ICONEXCLAMATION "Select an existing NegativeScreen executable."
+        MessageBox MB_ICONEXCLAMATION "NegativeScreen.exe was not found. Put it in the default tools folder or browse to its actual location, then click Next again."
         Abort
     ${EndIf}
 FunctionEnd

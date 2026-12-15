@@ -52,6 +52,29 @@ jobs:
       - run: python -m unittest discover -s tests -p "*Test.py" -v
       - run: choco install nsis --yes --no-progress
       - run: python scripts/Build.py
+      - name: Verify default tools folder exists before installation
+        shell: pwsh
+        run: |
+          $fresh = Join-Path $env:RUNNER_TEMP 'Desktop Intervention First Run'
+          if (Test-Path $fresh) { throw 'First-run test requires an absent directory' }
+          $setup = Start-Process -FilePath "$PWD\dist\desktop-intervention-setup.exe" -ArgumentList "/D=$fresh" -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(20)
+            while (-not (Test-Path (Join-Path $fresh 'tools'))) {
+              $setup.Refresh()
+              if ($setup.HasExited) { throw 'Setup exited before creating the default tools folder' }
+              if ((Get-Date) -ge $deadline) { throw 'Default tools folder was not created before user interaction' }
+              Start-Sleep -Milliseconds 200
+            }
+            if (Test-Path (Join-Path $fresh 'desktop-intervention.exe')) { throw 'Payload was installed before user consent' }
+            Copy-Item (Get-Command python).Source (Join-Path $fresh 'tools/NegativeScreen.exe')
+            if (-not (Test-Path (Join-Path $fresh 'tools/NegativeScreen.exe'))) { throw 'Cannot place executable in the default folder' }
+          } finally {
+            $setup.Refresh()
+            if (-not $setup.HasExited) { Stop-Process -Id $setup.Id -Force }
+            $setup.WaitForExit()
+            Remove-Item -LiteralPath $fresh -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: Install and verify packaged MCP and API
         shell: pwsh
         run: |
