@@ -17,6 +17,7 @@ class InstalledRuntimeTest(unittest.IsolatedAsyncioTestCase):
         async with httpx.AsyncClient(base_url=url, trust_env=False) as client:
             denied = await client.post("/mcp/", json={})
             self.assertEqual(denied.status_code, 401, "The mounted MCP endpoint must enforce authentication")
+
             capabilities = await client.get("/api/v1/display/effects", headers=headers)
             self.assertEqual(capabilities.status_code, 200, "Setup must start the API")
 

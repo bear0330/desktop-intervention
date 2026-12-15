@@ -27,6 +27,7 @@ class APISettings:
         port = data.get("api_port", 8765)
         negativeScreenURL = data.get("negative_screen_url", "http://localhost:8990/")
         parsed = urlsplit(negativeScreenURL)
+
         if type(port) is not int or not 1 <= port <= 65535:
             raise ValueError("Invalid API port")
         if parsed.scheme != "http" or parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
@@ -56,6 +57,7 @@ class ClientSettings:
     def load(cls):
         apiURL = os.environ.get("DESKTOP_INTERVENTION_API_URL", DisplayResource.DEFAULT_API_URL)
         parsed = urlsplit(apiURL)
+
         if parsed.username or parsed.password or parsed.query or parsed.fragment or not parsed.hostname:
             raise ValueError("Invalid intervention API URL")
         if parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1", "::1")):

@@ -35,11 +35,13 @@ class DesktopRuntime:
     def __init__(self, settings, stopPath):
         self._stopPath = stopPath
         self._api = DesktopAPI(settings)
+
         clientSettings = ClientSettings(f"http://127.0.0.1:{settings.port}", settings.token)
         self._mcp = DesktopMCP(APIClient(clientSettings)).server
         self._mcp.settings.streamable_http_path = "/"
         self._mcp.settings.stateless_http = True
         self._mcp.settings.json_response = True
+
         mcpApp = self._mcp.streamable_http_app()
         self._api.app.mount("/mcp", BearerProtectedMCP(mcpApp, settings.token))
 

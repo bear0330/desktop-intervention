@@ -23,6 +23,7 @@ class NegativeScreenConfig:
     def _defaultContent(cls):
         lines = ["Toggle=win+alt+N", "Exit=win+alt+H", "InitialColorEffect=Grayscale",
                  "SmoothTransitions=false", "SmoothToggles=false", "MainLoopRefreshTime=100"]
+
         for name, (hotkey, colors, offset) in cls._DEFAULT_EFFECTS.items():
             lines.append(f"{name}={hotkey}")
             rows = [(*row, 0, 0) for row in colors] + [(0, 0, 0, 1, 0), (*offset, 0, 1)]
@@ -40,6 +41,7 @@ class NegativeScreenConfig:
     def _configure(cls, content, url):
         settings = {"ActiveOnStartup": "false", "EnableApi": "true", "ApiListeningUri": url,
                     "Exit": "win+alt+H"}
+
         for key, value in settings.items():
             pattern = rf"(?im)^\s*{re.escape(key)}\s*=[^\r\n]*"
             content, count = re.subn(pattern, lambda match: f"{key}={value}", content)

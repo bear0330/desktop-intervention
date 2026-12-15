@@ -60,6 +60,7 @@ class DisplayService:
 
             self._lease = DisplayLease(effect, time.monotonic() + durationSeconds,
                                        datetime.now(timezone.utc) + timedelta(seconds=durationSeconds))
+
             try:
                 await self._display.apply(effect)
             except DisplayError:

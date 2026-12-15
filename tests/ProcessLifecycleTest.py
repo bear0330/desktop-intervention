@@ -31,6 +31,7 @@ class ProcessLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.executable = self.directory / "Negative Screen"
         self.port = self._availablePort()
         self.upstreamURL = f"http://127.0.0.1:{self.port}/"
+
         fixture = Path(__file__).parent / "fixtures" / "NegativeScreenSubstitute.py"
         source = fixture.read_text(encoding="utf-8").replace("PORT = 8990", f"PORT = {self.port}")
         self.executable.write_text("#!/usr/bin/env python3\n" + source, encoding="utf-8")

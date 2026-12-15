@@ -31,8 +31,10 @@ class DesktopAPI:
         display = NegativeScreen(self._client)
         self._lifecycle = NegativeScreenLifecycle(ManagedProcess(settings.negativeScreenExecutable), display)
         self._service = DisplayService(display)
+
         self.app = FastAPI(title="Desktop Intervention", version="0.1.0", lifespan=self._lifespan,
                            dependencies=[Depends(self._authenticate)])
+
         self.app.add_api_route(DisplayResource.EFFECTS, self.effects, methods=["GET"])
         self.app.add_api_route(DisplayResource.INTERVENTION, self.status, methods=["GET"])
         self.app.add_api_route(DisplayResource.INTERVENTION, self.apply, methods=["PUT"])

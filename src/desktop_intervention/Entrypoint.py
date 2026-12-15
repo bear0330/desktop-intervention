@@ -20,6 +20,7 @@ class Entrypoint:
     def _runInstaller(self, arguments):
         self._installation.prepareEnvironment()
         os.environ["DESKTOP_INTERVENTION_MCP_BINARY"] = sys.executable
+
         sys.argv = [sys.argv[0], "--app-config", str(self._installation.manifestPath), *arguments]
         installMain()
 
@@ -44,6 +45,7 @@ class Entrypoint:
             return
 
         args = parser.parse_args(arguments)
+
         if args.command == "initialize":
             self._installation.initialize(args.negativeScreen)
             self._installation.prepareEnvironment()
