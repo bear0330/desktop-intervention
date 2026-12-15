@@ -102,44 +102,70 @@ jobs:
             negative_screen_executable = "tools/NegativeScreen.exe"
             nircmd_executable = "tools/nircmd.exe"
           } | ConvertTo-Json | Set-Content (Join-Path $installDir 'config.json')
-          # Reproduce an existing client configuration that cannot be parsed.
+          # Preserve existing unrelated client entries byte-for-byte on a fresh install.
           $claudeDir = Join-Path $env:APPDATA 'Claude'
           New-Item -ItemType Directory -Path $claudeDir -Force | Out-Null
           $claudeConfig = Join-Path $claudeDir 'claude_desktop_config.json'
-          Set-Content -LiteralPath $claudeConfig -Value '{ invalid json'
-          $setup = Start-Process -FilePath "$PWD\dist\desktop-intervention-setup.exe" -ArgumentList "/S /D=$installDir" -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          Set-Content -LiteralPath $claudeConfig -Value '{"mcpServers":{"unrelated":{"command":"example"}}}'
+          $codexConfig = Join-Path $HOME '.codex/config.toml'
+          New-Item -ItemType Directory -Path (Split-Path $codexConfig) -Force | Out-Null
+          Set-Content -LiteralPath $codexConfig -Value "[mcp_servers.unrelated]`ncommand = 'example'"
+          $clientFiles = @($claudeConfig, $codexConfig, (Join-Path $HOME '.grok/config.toml'), (Join-Path $HOME '.openmausbot/config.json'), (Join-Path $HOME '.config/opencode/opencode.jsonc'), (Join-Path $HOME '.config/opencode/opencode.json'), $env:CLAUDE_TEST_STATE)
+          function Get-ClientSnapshot {
+            foreach ($file in $clientFiles) {
+              if (Test-Path -LiteralPath $file) { "$file=$((Get-FileHash -LiteralPath $file).Hash)" }
+              else { "$file=absent" }
+            }
+          }
+          function Invoke-Setup {
+            $setup = Start-Process -FilePath "$PWD\dist\desktop-intervention-setup.exe" -ArgumentList "/S /D=$installDir" -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          }
+          function Assert-NoDesktopRegistration {
+            if (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE) { throw 'Claude Code registration remains' }
+            foreach ($file in $clientFiles) {
+              if ((Test-Path -LiteralPath $file) -and (Get-Content -LiteralPath $file -Raw) -match 'desktop-intervention') { throw "Desktop Intervention registration remains in $file" }
+            }
+          }
+
+          $before = @(Get-ClientSnapshot)
+          Invoke-Setup
+          if (Compare-Object $before @(Get-ClientSnapshot)) { throw 'Fresh setup modified AI client configuration' }
           $env:DESKTOP_INTERVENTION_TEST_BINARY = Join-Path $installDir 'desktop-intervention.exe'
           & $env:DESKTOP_INTERVENTION_TEST_BINARY --version
           if ($LASTEXITCODE -ne 0) { throw 'Installed binary failed' }
-          if (-not (Test-Path (Join-Path $installDir 'config.json'))) { throw 'Configuration missing' }
-          if (-not (Test-Path (Join-Path $installDir 'api-token.txt'))) { throw 'Local API token missing' }
-          $registrationLog = Join-Path $installDir 'mcp-registration.log'
-          $registration = Get-Content -LiteralPath $registrationLog -Raw
-          if ($registration -notmatch '(?s)\[claude-desktop\].*?FAILED:') { throw 'Expected Claude registration failure not logged' }
-          if (-not (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE)) { throw 'First Claude Code registration failed' }
-          $claudeEntry = Get-Content -LiteralPath $env:CLAUDE_TEST_STATE -Raw | ConvertFrom-Json
-          if ($claudeEntry.command -ne $env:DESKTOP_INTERVENTION_TEST_BINARY) { throw 'Claude Code registered the wrong executable' }
-          if ($registration -notmatch 'Installed desktop-intervention into Codex') { throw 'Codex registration did not continue' }
-          if ((Get-Content -LiteralPath $claudeConfig -Raw).Trim() -ne '{ invalid json') { throw 'Invalid client configuration was overwritten' }
-          $token = (Get-Content (Join-Path $installDir 'api-token.txt') -Raw).Trim()
-          if ($registration.Contains($token)) { throw 'Registration log contains API token' }
+          $tokenPath = Join-Path $installDir 'api-token.txt'
+          $token = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_URL = 'http://127.0.0.1:18765'
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_TOKEN = $token
-          if ($claudeEntry.env.DESKTOP_INTERVENTION_TOKEN -ne $token) { throw 'Claude Code registration did not receive the API token' }
-          & $env:DESKTOP_INTERVENTION_TEST_BINARY register-clients
-          # Claude Desktop is deliberately invalid; a warning exit is expected.
-          if ($LASTEXITCODE -ne 2) { throw 'Expected isolated Claude Desktop registration warning' }
-          if (-not (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE)) { throw 'Claude Code overwrite failed' }
           python -m unittest tests.InstalledRuntimeTest -v
           if ($LASTEXITCODE -ne 0) { throw 'Installed runtime flow failed' }
+
+          # Recreate previous automatic registrations using the real explicit installer.
+          & $env:DESKTOP_INTERVENTION_TEST_BINARY install --target all --overwrite
+          if ($LASTEXITCODE -ne 0) { throw 'Legacy registration fixture failed' }
+          if (-not (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE)) { throw 'Legacy Claude Code registration missing' }
+          $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\desktop-intervention'
+          Set-ItemProperty -LiteralPath $registry -Name DisplayVersion -Value '0.1.2'
+          Invoke-Setup
+          Assert-NoDesktopRegistration
+          if ((Get-Content -LiteralPath $tokenPath -Raw).Trim() -ne $token) { throw 'Upgrade changed API token' }
+          if (-not (Get-Content -LiteralPath $claudeConfig -Raw | ConvertFrom-Json).mcpServers.unrelated) { throw 'Unrelated Claude server lost' }
+          if ((Get-Content -LiteralPath $codexConfig -Raw) -notmatch 'mcp_servers\.unrelated') { throw 'Unrelated Codex server lost' }
+
+          # The owner explicitly selects one client. A later upgrade must not remove it.
+          & $env:DESKTOP_INTERVENTION_TEST_BINARY install --target claude-code
+          if ($LASTEXITCODE -ne 0) { throw 'Explicit Claude Code registration failed' }
+          $selected = @(Get-ClientSnapshot)
+          Invoke-Setup
+          if (Compare-Object $selected @(Get-ClientSnapshot)) { throw 'Current-version upgrade changed opted-in client registration' }
           $uninstall = Start-Process -FilePath (Join-Path $installDir 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
           if ($uninstall.ExitCode -ne 0) { throw 'Uninstall failed' }
-          if (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE) { throw 'Claude Code registration was not removed' }
+          Assert-NoDesktopRegistration
           $taskName = 'Desktop Intervention-' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           if (Get-ScheduledTask | Where-Object TaskName -eq $taskName) { throw 'Background task was not removed' }
-          $codexConfig = Join-Path $HOME '.codex/config.toml'
-          if ((Get-Content -LiteralPath $codexConfig -Raw) -match 'mcp_servers\.desktop-intervention') { throw 'Codex registration was not removed' }
+          if (-not (Get-Content -LiteralPath $claudeConfig -Raw | ConvertFrom-Json).mcpServers.unrelated) { throw 'Unrelated Claude server lost on uninstall' }
+          if ((Get-Content -LiteralPath $codexConfig -Raw) -notmatch 'mcp_servers\.unrelated') { throw 'Unrelated Codex server lost on uninstall' }
           } finally {
             Stop-Process -Id $backend.Id -ErrorAction SilentlyContinue
           }
