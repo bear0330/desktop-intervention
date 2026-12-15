@@ -39,6 +39,11 @@ class WindowsBuild:
         shutil.copy2(self.root / "scripts" / "Background.ps1", self.payload / "Background.ps1")
         self._run([str(self.payload / "desktop-intervention.exe"), "--version"])
 
+    def buildBackgroundLauncher(self):
+        self._run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--windowed",
+                   "--name", "desktop-intervention-background", "scripts/BackgroundLauncher.py"])
+        shutil.copy2(self.dist / "desktop-intervention-background.exe", self.payload / "desktop-intervention-background.exe")
+
     def buildInstaller(self):
         self._run([self._findNSIS(), f"/DAPP_VERSION={self.version}", f"/DPAYLOAD={self.payload}",
                    f"/DOUTPUT_DIR={self.dist}", str(self.root / "scripts" / "Installer.nsi")])
@@ -52,6 +57,7 @@ class WindowsBuild:
             raise RuntimeError("Windows installer builds require Windows")
 
         self.buildBinary()
+        self.buildBackgroundLauncher()
         self.buildInstaller()
 
 

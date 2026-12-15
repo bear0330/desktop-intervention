@@ -88,7 +88,8 @@ Section "Desktop Intervention (required)" Main
     SectionIn RO
     ReadRegStr $PreviousVersion HKCU "${REG_KEY}" "DisplayVersion"
     IfFileExists "$INSTDIR\Background.ps1" 0 NoPreviousTask
-    ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Remove' $0
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Remove'
+    Pop $0
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "Unable to stop the installed background task. Setup will not overwrite running files."
         Abort
@@ -103,9 +104,11 @@ NoPreviousTask:
     ${EndIf}
 
     ${If} $NegativeScreenPath == ""
-        ExecWait '"$INSTDIR\desktop-intervention.exe" initialize' $0
+        nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" initialize'
+        Pop $0
     ${Else}
-        ExecWait '"$INSTDIR\desktop-intervention.exe" initialize --negative-screen "$NegativeScreenPath"' $0
+        nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" initialize --negative-screen "$NegativeScreenPath"'
+        Pop $0
     ${EndIf}
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "Local configuration initialization failed."
@@ -122,30 +125,36 @@ NoPreviousTask:
     WriteRegStr HKCU "${REG_KEY}" "DisplayIcon" "$INSTDIR\desktop-intervention.exe"
     WriteRegDWORD HKCU "${REG_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${REG_KEY}" "NoRepair" 1
-    ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Install' $0
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Install'
+    Pop $0
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "Automatic startup failed. Check the NegativeScreen executable and configuration."
         Abort
     ${EndIf}
 
-    ExecWait '"$INSTDIR\desktop-intervention.exe" cleanup-legacy-clients --previous-version="$PreviousVersion"' $0
+    nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" cleanup-legacy-clients --previous-version="$PreviousVersion"'
+
+    Pop $0
     ${If} $0 != 0
         DetailPrint "Some legacy MCP registrations could not be removed. See mcp-registration.log. REST and HTTP MCP are running."
     ${EndIf}
 SectionEnd
 
 Section Uninstall
-    ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Remove' $0
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Remove'
+    Pop $0
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "Unable to stop the background task safely."
         Abort
     ${EndIf}
-    ExecWait '"$INSTDIR\desktop-intervention.exe" deinitialize' $0
+    nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" deinitialize'
+    Pop $0
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "Unable to restore the external configuration safely."
         Abort
     ${EndIf}
-    ExecWait '"$INSTDIR\desktop-intervention.exe" unregister-clients' $0
+    nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" unregister-clients'
+    Pop $0
     ${If} $0 != 0
         DetailPrint "Some client registrations could not be removed. See mcp-registration.log."
     ${EndIf}
@@ -155,6 +164,7 @@ Section Uninstall
         MessageBox MB_ICONSTOP "Close Desktop Intervention and its MCP clients, then retry."
         Abort
     ${EndIf}
+    Delete "$INSTDIR\desktop-intervention-background.exe"
     RMDir /r "$INSTDIR\_internal"
     Delete "$INSTDIR\Background.ps1"
     Delete "$INSTDIR\stop.request"
