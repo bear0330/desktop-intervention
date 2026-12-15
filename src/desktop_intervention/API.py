@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from .Contracts import DisplayResource, Effect
 from .DisplayService import DisplayService, RestorePendingError
 from .NegativeScreen import DisplayError, NegativeScreen
+from .NegativeScreenLifecycle import NegativeScreenLifecycle
+from .Process import ManagedProcess
 from .Settings import APISettings
 
 
@@ -26,7 +28,9 @@ class DesktopAPI:
     def __init__(self, settings):
         self._settings = settings
         self._client = httpx.AsyncClient(base_url=settings.negativeScreenURL, timeout=3, trust_env=False)
-        self._service = DisplayService(NegativeScreen(self._client))
+        display = NegativeScreen(self._client)
+        self._lifecycle = NegativeScreenLifecycle(ManagedProcess(settings.negativeScreenExecutable), display)
+        self._service = DisplayService(display)
         self.app = FastAPI(title="Desktop Intervention", version="0.1.0", lifespan=self._lifespan,
                            dependencies=[Depends(self._authenticate)])
         self.app.add_api_route(DisplayResource.EFFECTS, self.effects, methods=["GET"])
@@ -40,17 +44,19 @@ class DesktopAPI:
 
     @asynccontextmanager
     async def _lifespan(self, app):
-        stopping = asyncio.Event()
-        monitor = asyncio.create_task(self._service.monitor(stopping))
         try:
-            yield
-        finally:
-            stopping.set()
+            await self._lifecycle.start()
+            stopping = asyncio.Event()
+            monitor = asyncio.create_task(self._service.monitor(stopping))
             try:
+                yield
+            finally:
+                stopping.set()
                 await monitor
                 await self._service.close()
-            finally:
-                await self._client.aclose()
+                await self._lifecycle.close()
+        finally:
+            await self._client.aclose()
 
     async def effects(self):
         return {"effects": [effect.name.lower() for effect in Effect],

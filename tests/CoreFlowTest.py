@@ -26,6 +26,15 @@ class SubstituteServer(ThreadingHTTPServer):
 
 
 class NegativeScreenSubstitute(BaseHTTPRequestHandler):
+    def _writeResponse(self, body):
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self._writeResponse(b"NegativeScreen test.\r\n")
+
     def do_POST(self):
         command = self.rfile.read(int(self.headers["Content-Length"])).decode()
         self.server.commands.append(command)
@@ -33,10 +42,7 @@ class NegativeScreenSubstitute(BaseHTTPRequestHandler):
         if command == "SET Red":
             body = b"Effect not found.\r\n"
 
-        self.send_response(200)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self._writeResponse(body)
 
 
 class CoreFlowTest(unittest.IsolatedAsyncioTestCase):

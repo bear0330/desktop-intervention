@@ -14,22 +14,19 @@ flowchart LR
     NegativeScreen --> Desktop[Windows desktop]
 ```
 
-The API is the sole owner of effect leases, authentication and restoration. MCP is an HTTP client; it does not import the API or desktop backend. NegativeScreen is an externally installed program, not bundled. Other free or paid adapters can be added when needed; FocusMe and Cold Turkey are not integrated.
+The API is the sole owner of effect leases, authentication, restoration and local executable lifecycle. MCP is an HTTP client; it does not import the API or desktop backend. NegativeScreen is an externally installed program, not bundled. Other free or paid adapters can be added when needed; FocusMe and Cold Turkey are not integrated.
 
 ## Windows quick start
 
-1. Download and run [NegativeScreen](https://github.com/mlaily/NegativeScreen). In its tray menu select Edit Configuration, set the following values, save and restart/reload NegativeScreen. Keep it in the logged-in desktop session, with the effect disabled before starting.
+1. Download and run [NegativeScreen](https://github.com/mlaily/NegativeScreen). In its tray menu select Edit Configuration, set the following values, save, then exit NegativeScreen (Win+Alt+H). This is a one-time setup. Run the intervention API in your logged-in desktop session.
 
    ```ini
+   ActiveOnStartup=false
    EnableApi=true
    ApiListeningUri=http://localhost:8990/
    ```
 
-   Keep the NegativeScreen port local. Confirm it responds in PowerShell:
-
-   ```powershell
-   Invoke-RestMethod http://localhost:8990/
-   ```
+   Keep the NegativeScreen port local. The intervention API will start NegativeScreen and wait for the version endpoint; do not start it manually again.
 
 2. Clone this repository and install the package in a Python 3.11+ virtual environment.
 
@@ -39,16 +36,27 @@ The API is the sole owner of effect leases, authentication and restoration. MCP 
    python -m pip install -e .
    ```
 
-3. Set a private random API token and start the local API. Retain the token securely for the MCP process; do not commit it.
+3. Copy config.example.json to config.json and set the actual executable paths. For example:
+
+   ```json
+   {
+       "negative_screen_executable": "D:/Utilities/NegativeScreen/NegativeScreen.exe",
+       "nircmd_executable": "D:/Utilities/NirCmd/nircmd.exe"
+   }
+   ```
+
+   Relative paths are resolved from the configuration file directory. Defaults are tools/NegativeScreen.exe and tools/nircmd.exe. NirCmd's path is reserved for its future adapter; it is not started or required in this release. The API never accepts executable paths or commands from remote callers.
+
+4. Set a private random API token and start the local API. Retain the token securely for the MCP process; do not commit it.
 
    ```powershell
    $env:DESKTOP_INTERVENTION_TOKEN = python -c "import secrets; print(secrets.token_hex(32))"
    desktop-intervention-api
    ```
 
-   The API listens on 127.0.0.1:8765. Optional config.json keys: api_port (8765) and negative_screen_url ("http://localhost:8990/"). DESKTOP_INTERVENTION_CONFIG can select a different JSON file.
+   The API listens on 127.0.0.1:8765. Optional config.json keys: api_port (8765), negative_screen_url ("http://localhost:8990/"), negative_screen_executable and nircmd_executable. DESKTOP_INTERVENTION_CONFIG can select a different JSON file.
 
-4. In a separate PowerShell session, set DESKTOP_INTERVENTION_TOKEN to the same secret and invoke the API:
+5. In a separate PowerShell session, set DESKTOP_INTERVENTION_TOKEN to the same secret and invoke the API:
 
    ```powershell
    $headers = @{ Authorization = "Bearer $env:DESKTOP_INTERVENTION_TOKEN" }
@@ -71,11 +79,15 @@ All resource operations require the bearer token. The API is documented at http:
 
 Built-in modes: grayscale, inversion, red. Duration: 1–900 seconds. A lease is an API-requested effect, not live desktop telemetry; NegativeScreen has no state-query endpoint. Only one local API process should control NegativeScreen. Expiry, manual release and graceful API shutdown disable the effect. Rejected commands return errors even when NegativeScreen responds with HTTP 200. Failed restoration is reported and retried up to three attempts; explicit DELETE may retry again.
 
-**Local override:** NegativeScreen's default Win+Alt+N toggles its effect; Win+Alt+H exits it immediately. Exit is the reliable local stop if another assistant request could reapply a color effect. Stop the API or revoke its token to prevent new commands. A forced API termination, system crash, or unavailable NegativeScreen can prevent automatic restoration; no independent watchdog is shipped in this version. Do not use this tool when a normal display is required for safety or accessibility. It does not block input or lock applications.
+**Local override:** NegativeScreen's default Win+Alt+N toggles its effect; Win+Alt+H exits it immediately. Exit stops the backend; the API does not automatically relaunch it during the same API session. Stop the API or revoke its token to prevent new commands. A forced API termination, system crash, or unavailable NegativeScreen can prevent automatic restoration; no independent watchdog is shipped in this version. Do not use this tool when a normal display is required for safety or accessibility. It does not block input or lock applications.
+
+## Executable lifecycle
+
+At API startup, an existing responsive NegativeScreen endpoint is reused without taking ownership. Otherwise the configured executable is launched without a shell, using its directory as the working directory; the API waits up to 15 seconds for the version endpoint and disables any initial effect. Missing executables, unexpected endpoints and startup failures stop API startup with an error. On orderly shutdown, the API restores its effect, then disables and terminates only the NegativeScreen process it launched. An already running instance is left running. If restoration fails, the owned process is left available for the native exit shortcut rather than forcibly terminated with an uncertain screen state. NegativeScreen has no exit API; managed termination is not a graceful application-specific exit. No automatic relaunch after user exit is performed. Configure ActiveOnStartup=false before the first managed launch.
 
 ## MCP
 
-Run `desktop-intervention-mcp` with DESKTOP_INTERVENTION_TOKEN and optionally DESKTOP_INTERVENTION_API_URL (default http://127.0.0.1:8765). It uses stdio and calls the API over HTTP. The API and NegativeScreen must already be running.
+Run `desktop-intervention-mcp` with DESKTOP_INTERVENTION_TOKEN and optionally DESKTOP_INTERVENTION_API_URL (default http://127.0.0.1:8765). It uses stdio and calls the API over HTTP. The API must already be running; it manages NegativeScreen.
 
 Register with the existing [mcp-install](https://github.com/nuwainfo/mcp-install) package, from this repository root:
 
