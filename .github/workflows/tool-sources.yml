@@ -1,0 +1,22 @@
+name: Verify official tool downloads
+on:
+  push:
+    branches: ["feature/nircmd-toolkit"]
+    paths: [".github/workflows/tool-sources.yml"]
+  workflow_dispatch:
+jobs:
+  sources:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          $sources = @(
+            'https://github.com/mlaily/NegativeScreen/releases/download/Release_2.6.1/Binary.zip',
+            'https://www.nirsoft.net/utils/nircmd-x64.zip'
+          )
+          foreach ($source in $sources) {
+            $archive = Join-Path $env:RUNNER_TEMP 'tool.zip'
+            Invoke-WebRequest -Uri $source -OutFile $archive
+            Write-Output "$source SHA256=$((Get-FileHash $archive -Algorithm SHA256).Hash)"
+            tar -tf $archive
+          }
