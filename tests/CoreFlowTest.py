@@ -106,7 +106,10 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
         self.environment = dict(os.environ, DESKTOP_INTERVENTION_CONFIG=str(config),
                                 DESKTOP_INTERVENTION_TOKEN=token, DESKTOP_INTERVENTION_API_URL=f"http://127.0.0.1:{port}")
 
-        self.process = subprocess.Popen([sys.executable, "-m", "desktop_intervention.API"], env=self.environment)
+        binary = os.environ.get("DESKTOP_INTERVENTION_TEST_BINARY")
+        self.apiCommand = [binary, "api"] if binary else [sys.executable, "-m", "desktop_intervention.API"]
+        self.mcpCommand = [binary] if binary else [sys.executable, "-m", "desktop_intervention.MCP"]
+        self.process = subprocess.Popen(self.apiCommand, env=self.environment)
         self.addCleanup(self._stopProcess)
         self.client = httpx.AsyncClient(base_url=self.environment["DESKTOP_INTERVENTION_API_URL"],
                                        headers={"Authorization": f"Bearer {token}"}, trust_env=False)
@@ -116,7 +119,7 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
 
     async def testAssistantInterventionCore(self):
         """An assistant discovers, applies, replaces and releases an effect through real MCP and HTTP."""
-        parameters = StdioServerParameters(command=sys.executable, args=["-m", "desktop_intervention.MCP"],
+        parameters = StdioServerParameters(command=self.mcpCommand[0], args=self.mcpCommand[1:],
                                            env=self.environment)
         async with stdio_client(parameters) as (reader, writer):
             async with ClientSession(reader, writer) as session:

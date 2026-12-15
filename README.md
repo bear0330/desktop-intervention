@@ -16,7 +16,13 @@ flowchart LR
 
 The API is the sole owner of effect leases, authentication, restoration and local executable lifecycle. MCP is an HTTP client; it does not import the API or desktop backend. NegativeScreen is an externally installed program, not bundled. Other free or paid adapters can be added when needed; FocusMe and Cold Turkey are not integrated.
 
-## Windows quick start
+## Windows installation (recommended)
+
+Download `desktop-intervention-setup.exe` from a successful [Windows Installer workflow](https://github.com/bear0330/desktop-intervention/actions/workflows/windows-installer.yml) artifact, or from a published [GitHub release](https://github.com/bear0330/desktop-intervention/releases) once available. Run the setup wizard; it installs the bundled Python runtime and dependencies per user, without Python, pip, uv or administrator access. Select your existing NegativeScreen executable and optionally register the MCP server with detected AI clients through mcp-install. Setup creates a local configuration and random API token; upgrades preserve both. It does not start or configure NegativeScreen automatically during installation.
+
+Before starting the API, complete the one-time NegativeScreen configuration below. Use **Desktop Intervention → Start API** in the Windows Start menu, and **Edit configuration** to change executable paths. Close the API with Ctrl+C in its console for orderly restoration. No automatic startup at Windows login is configured. Use **Register MCP** or **Remove MCP registration** from the Start menu if needed. The uninstaller removes the application and local token, preserves config.json and external tools, and asks whether to remove MCP registration. Keep the install directory private. The installer is not code-signed yet.
+
+## Windows development setup (source checkout)
 
 1. Download and run [NegativeScreen](https://github.com/mlaily/NegativeScreen). In its tray menu select Edit Configuration, set the following values, save, then exit NegativeScreen (Win+Alt+H). This is a one-time setup. Run the intervention API in your logged-in desktop session.
 
@@ -100,6 +106,10 @@ desktop-intervention-install --app-config install.config.json --target codex
 Select the actual assistant target. The binary environment variable registers the installed virtual environment executable directly; keep that environment available. Without it, mcp-install uses uvx and requires an available distribution or explicit --from source. Review the generated command before installation. The installer may store the forwarded token in the assistant configuration; protect that file.
 
 MCP tools: listDisplayEffects, getDisplayStatus, setDisplayEffect, restoreDisplay. For remote assistants, use an authenticated HTTPS tunnel to the intervention API only, never to NegativeScreen itself. Keep the bearer token and add tunnel-side access controls. Tunnel deployment is not included in v0.1.
+
+## Windows installer build
+
+GitHub Actions builds the self-contained executable using PyInstaller and the setup wizard using NSIS. The build runs source scenario tests, installs the setup silently in an isolated directory, then runs the real MCP/HTTP core flow against the installed binary. Only successful builds upload an installer artifact; published releases attach it after verification. On a Windows development machine with NSIS installed, run `python -m pip install . pyinstaller` and `python scripts/Build.py`.
 
 ## Verification
 

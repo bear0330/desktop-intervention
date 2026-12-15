@@ -10,3 +10,6 @@ config.json
 tests/test-reports/
 CODE_PRINCIPLES.md
 TESTING.md
+
+*.spec
+api-token.txt
