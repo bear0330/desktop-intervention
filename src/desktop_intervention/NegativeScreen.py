@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import httpx
@@ -11,6 +12,8 @@ class DisplayError(RuntimeError):
 
 class NegativeScreen:
     _logger = logging.getLogger(__name__)
+    _SELECTION_SETTLE_SECONDS = 0.25
+    _ENABLE_SETTLE_SECONDS = 0.5
     _EFFECT_NAMES = {
         Effect.GRAYSCALE: "Grayscale",
         Effect.INVERSION: "Simple Inversion",
@@ -45,7 +48,15 @@ class NegativeScreen:
             raise DisplayError("NegativeScreen rejected the command")
 
     async def apply(self, effect):
-        await self._send(f"SET {self._EFFECT_NAMES[effect]}")
+        command = f"SET {self._EFFECT_NAMES[effect]}"
+        # SET is queued on the renderer thread; acknowledgement is not completion.
+        await self._send(command)
+        await asyncio.sleep(self._SELECTION_SETTLE_SECONDS)
+        await self._send("ENABLE")
+        await asyncio.sleep(self._ENABLE_SETTLE_SECONDS)
+
+        # Reassert after the renderer has had time to initialize its magnification context.
+        await self._send(command)
         await self._send("ENABLE")
 
     async def restore(self):

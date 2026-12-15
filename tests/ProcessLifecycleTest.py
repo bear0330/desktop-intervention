@@ -71,7 +71,7 @@ class ProcessLifecycleTest(unittest.IsolatedAsyncioTestCase):
             await self.upstream.get("")
 
         commands = self.commandsPath.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(commands, ["DISABLE", "SET Grayscale", "ENABLE", "DISABLE", "DISABLE"],
+        self.assertEqual(commands, ["DISABLE", "SET Grayscale", "ENABLE", "SET Grayscale", "ENABLE", "DISABLE", "DISABLE"],
                          "Startup and shutdown must disable the effect")
 
     async def testAPIDoesNotTerminateExistingExecutable(self):

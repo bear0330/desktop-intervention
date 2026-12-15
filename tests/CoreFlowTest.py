@@ -167,8 +167,9 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
 
         if self.substitute is not None:
             self.assertEqual(self.substitute.commands,
-                             ["SET Grayscale", "ENABLE", "SET Simple Inversion", "ENABLE", "DISABLE",
-                              "SET Grayscale", "ENABLE", "DISABLE"], "Backend commands must match the entire user flow")
+                             ["SET Grayscale", "ENABLE", "SET Grayscale", "ENABLE",
+                              "SET Simple Inversion", "ENABLE", "SET Simple Inversion", "ENABLE", "DISABLE",
+                              "SET Grayscale", "ENABLE", "SET Grayscale", "ENABLE", "DISABLE"], "Backend commands must match the entire user flow")
 
     async def testFirstRedRequestAppliesAfterRendererStartup(self):
         """Regression: one API request must select red even if the first backend SET is lost."""

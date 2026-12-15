@@ -126,3 +126,7 @@ The original engineering standards are supplied privately by the owner; see AGEN
 ### MCP client registration diagnostics
 
 Setup starts the authenticated REST and HTTP MCP runtime without registering AI clients. Upgrade from v0.1.0–v0.1.2 removes the previous automatic registrations once; a retained legacy registration log also allows cleanup after an older uninstall. Subsequent upgrades preserve manually selected clients. Registration and removal use mcp-install 0.3.1. Uninstall attempts removal independently for all supported clients, affecting only the desktop-intervention server entry; individual failures are recorded in `mcp-registration.log` (API token redacted), retained for manual cleanup. The legacy cleanup is recorded as attempted even if individual removals fail; repeat `unregister-clients` manually if necessary. No extra setup choices are required.
+
+### NegativeScreen effect switching
+
+NegativeScreen acknowledges SET and ENABLE before its renderer finishes switching. The adapter allows a short settling interval and reasserts the requested effect once after enabling, within the same bounded API request. The caller does not need to repeat the request. The managed lease still begins at the original request, and the API reports command acceptance, not independently verified screen colors. This mitigates the reported stale first effect; real desktop verification remains necessary.
