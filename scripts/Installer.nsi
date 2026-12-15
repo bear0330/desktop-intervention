@@ -133,7 +133,6 @@ NoPreviousTask:
     ${EndIf}
 
     nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" cleanup-legacy-clients --previous-version="$PreviousVersion"'
-
     Pop $0
     ${If} $0 != 0
         DetailPrint "Some legacy MCP registrations could not be removed. See mcp-registration.log. REST and HTTP MCP are running."

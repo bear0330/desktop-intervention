@@ -1,38 +1,29 @@
 # SPDX-License-Identifier: BSD-3-Clause
-import ctypes
 import os
-import subprocess
 import sys
 import traceback
-from pathlib import Path
+
+from desktop_intervention.Entrypoint import Entrypoint
+from desktop_intervention.Installation import Installation
 
 
 class BackgroundLauncher:
-    """Launch the console-capable runtime without allocating a console."""
+    """Run the desktop service directly in the Windows GUI subsystem."""
 
     def __init__(self, directory):
         self._directory = directory
 
     def run(self):
-        binary = self._directory / "desktop-intervention.exe"
-        environment = dict(os.environ)
-        environment["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-
-        with (self._directory / "runtime.log").open("ab") as log:
+        previousStreams = sys.stdin, sys.stdout, sys.stderr
+        with open(os.devnull, "r", encoding="utf-8") as inputStream, \
+                (self._directory / "runtime.log").open("a", encoding="utf-8", buffering=1) as log:
+            sys.stdin, sys.stdout, sys.stderr = inputStream, log, log
             try:
-                # Restore the Windows DLL search path before launching another frozen program.
-                if not ctypes.windll.kernel32.SetDllDirectoryW(None):
-                    raise ctypes.WinError()
-
-                result = subprocess.run([str(binary), "api"], cwd=self._directory,
-                                        env=environment, stdin=subprocess.DEVNULL, stdout=log,
-                                        stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
+                Entrypoint(Installation(self._directory)).run(["api"])
             except Exception:
-                log.write(traceback.format_exc().encode("utf-8"))
+                traceback.print_exc(file=log)
                 return 1
+            finally:
+                sys.stdin, sys.stdout, sys.stderr = previousStreams
 
-            return result.returncode
-
-
-if __name__ == "__main__":
-    raise SystemExit(BackgroundLauncher(Path(sys.executable).resolve().parent).run())
+        return 0
