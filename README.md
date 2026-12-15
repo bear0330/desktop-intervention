@@ -18,9 +18,11 @@ The API is the sole owner of effect leases, authentication, restoration and loca
 
 ## Windows installation (recommended)
 
-Download `desktop-intervention-setup.exe` from a successful [Windows Installer workflow](https://github.com/bear0330/desktop-intervention/actions/workflows/windows-installer.yml) artifact, or from a published [GitHub release](https://github.com/bear0330/desktop-intervention/releases) once available. Run the setup wizard; it installs the bundled Python runtime and dependencies per user, without Python, pip, uv or administrator access. Select your existing NegativeScreen executable and optionally register the MCP server with detected AI clients through mcp-install. Setup creates a local configuration and random API token; upgrades preserve both. It does not start or configure NegativeScreen automatically during installation.
+Download `desktop-intervention-setup.exe` from a successful [Windows Installer workflow](https://github.com/bear0330/desktop-intervention/actions/workflows/windows-installer.yml) or a published release. Setup installs the runtime per user, creates credentials, registers MCP clients through mcp-install, registers an interactive Windows logon task and starts the API and authenticated HTTP MCP endpoint together. No separate start or registration steps. Windows Services use Session 0; the per-user scheduled task intentionally runs in the interactive desktop session without elevation. It is visible in Task Scheduler and has no restart-on-failure policy.
 
-Before starting the API, complete the one-time NegativeScreen configuration below. Use **Desktop Intervention → Start API** in the Windows Start menu, and **Edit configuration** to change executable paths. Close the API with Ctrl+C in its console for orderly restoration. No automatic startup at Windows login is configured. Use **Register MCP** or **Remove MCP registration** from the Start menu if needed. The uninstaller removes the application and local token, preserves config.json and external tools, and asks whether to remove MCP registration. Keep the install directory private. The installer is not code-signed yet.
+The default executable is `%LOCALAPPDATA%/Programs/desktop-intervention/tools/NegativeScreen.exe`. Place the external tool there or select its location during setup. The configuration and token are preserved across upgrades. Only the configuration shortcut remains in the Start menu. Uninstall requests orderly shutdown, removes the logon task and MCP registration, then removes application files and the local token. External tools and config.json are retained. NegativeScreen's one-time API configuration is still required unless already configured; see below. The installer is not code-signed.
+
+The packaged runtime exposes REST on http://127.0.0.1:8765/api/v1 and authenticated Streamable HTTP MCP on http://127.0.0.1:8765/mcp/ (both use the same local token). The auto-registered stdio MCP client remains an independent HTTP client; the registered clients launch it on demand. Remote access is not enabled by setup.
 
 ## Windows development setup (source checkout)
 
@@ -109,7 +111,7 @@ MCP tools: listDisplayEffects, getDisplayStatus, setDisplayEffect, restoreDispla
 
 ## Windows installer build
 
-GitHub Actions builds the self-contained executable using PyInstaller and the setup wizard using NSIS. The build runs source scenario tests, installs the setup silently in an isolated directory, then runs the real MCP/HTTP core flow against the installed binary. Only successful builds upload an installer artifact; published releases attach it after verification. On a Windows development machine with NSIS installed, run `python -m pip install . pyinstaller` and `python scripts/Build.py`.
+GitHub Actions builds the self-contained executable using PyInstaller and the setup wizard using NSIS. The build runs source scenario tests, installs the setup silently in an isolated directory, then tests both live HTTP transports and verifies automatic task removal. Only successful builds upload an installer artifact; published releases attach it after verification. On a Windows development machine with NSIS installed, run `python -m pip install . pyinstaller` and `python scripts/Build.py`.
 
 ## Verification
 

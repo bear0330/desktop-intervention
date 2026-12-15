@@ -20,9 +20,7 @@ Var PathControl
 Var Dialog
 
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_DIRECTORY
 Page custom BackendPage BackendPageLeave
-!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -44,7 +42,7 @@ Function BackendPage
     ${If} $Dialog == error
         Abort
     ${EndIf}
-    ${NSD_CreateLabel} 0 0 100% 35u "Select your existing NegativeScreen.exe, or leave blank to preserve the current setting / use the default tools directory. EnableApi=true and ActiveOnStartup=false must be set in NegativeScreen."
+    ${NSD_CreateLabel} 0 0 100% 35u "Use the default location or browse for NegativeScreen.exe. Setup starts Desktop Intervention automatically and registers its MCP tools."
     Pop $0
     ${NSD_CreateText} 0 45u 78% 13u "$NegativeScreenPath"
     Pop $PathControl
@@ -65,6 +63,13 @@ FunctionEnd
 
 Section "Desktop Intervention (required)" Main
     SectionIn RO
+    IfFileExists "$INSTDIR\Background.ps1" 0 NoPreviousTask
+    ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Remove' $0
+    ${If} $0 != 0
+        MessageBox MB_ICONSTOP "Unable to stop the installed background task. Setup will not overwrite running files."
+        Abort
+    ${EndIf}
+NoPreviousTask:
     SetOutPath "$INSTDIR"
     ClearErrors
     File /r "${PAYLOAD}\*"
@@ -84,10 +89,7 @@ Section "Desktop Intervention (required)" Main
     ${EndIf}
 
     CreateDirectory "$SMPROGRAMS\Desktop Intervention"
-    CreateShortCut "$SMPROGRAMS\Desktop Intervention\Start API.lnk" "$INSTDIR\desktop-intervention.exe" "api"
     CreateShortCut "$SMPROGRAMS\Desktop Intervention\Edit configuration.lnk" "$WINDIR\notepad.exe" '"$INSTDIR\config.json"'
-    CreateShortCut "$SMPROGRAMS\Desktop Intervention\Register MCP.lnk" "$INSTDIR\desktop-intervention.exe" "install --target all"
-    CreateShortCut "$SMPROGRAMS\Desktop Intervention\Remove MCP registration.lnk" "$INSTDIR\desktop-intervention.exe" "uninstall --target all"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "${REG_KEY}" "DisplayName" "${APP_NAME}"
     WriteRegStr HKCU "${REG_KEY}" "DisplayVersion" "${APP_VERSION}"
@@ -96,23 +98,30 @@ Section "Desktop Intervention (required)" Main
     WriteRegStr HKCU "${REG_KEY}" "DisplayIcon" "$INSTDIR\desktop-intervention.exe"
     WriteRegDWORD HKCU "${REG_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${REG_KEY}" "NoRepair" 1
-SectionEnd
-
-Section /o "Register MCP with detected AI clients" RegisterMCP
-    ExecWait '"$INSTDIR\desktop-intervention.exe" install --target all' $0
+    ExecWait '"$INSTDIR\desktop-intervention.exe" install --target all --overwrite' $0
     ${If} $0 != 0
-        MessageBox MB_ICONEXCLAMATION "MCP registration failed. Use Register MCP from the Start menu to retry."
+        MessageBox MB_ICONSTOP "MCP registration failed."
+        Abort
+    ${EndIf}
+
+    ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Install' $0
+    ${If} $0 != 0
+        MessageBox MB_ICONSTOP "Automatic startup failed. Check the NegativeScreen executable and configuration."
+        Abort
     ${EndIf}
 SectionEnd
 
 Section Uninstall
-    MessageBox MB_YESNO|MB_ICONQUESTION "Remove Desktop Intervention MCP registration from detected AI clients?" /SD IDNO IDNO SkipRegistration
+    ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Remove' $0
+    ${If} $0 != 0
+        MessageBox MB_ICONSTOP "Unable to stop the background task safely."
+        Abort
+    ${EndIf}
     ExecWait '"$INSTDIR\desktop-intervention.exe" uninstall --target all' $0
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "MCP removal failed. Close your AI clients and retry."
         Abort
     ${EndIf}
-SkipRegistration:
     ClearErrors
     Delete "$INSTDIR\desktop-intervention.exe"
     ${If} ${Errors}
@@ -120,6 +129,8 @@ SkipRegistration:
         Abort
     ${EndIf}
     RMDir /r "$INSTDIR\_internal"
+    Delete "$INSTDIR\Background.ps1"
+    Delete "$INSTDIR\stop.request"
     Delete "$INSTDIR\api-token.txt"
     Delete "$INSTDIR\install.config.json"
     Delete "$INSTDIR\config.example.json"

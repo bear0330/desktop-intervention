@@ -6,7 +6,7 @@ from pathlib import Path
 
 from mcp_install.Install import main as installMain
 
-from .API import main as apiMain
+from .Runtime import main as runtimeMain
 from .Installation import Installation
 from .MCP import main as mcpMain
 
@@ -25,7 +25,7 @@ class Entrypoint:
         parser = argparse.ArgumentParser(description="Desktop Intervention")
         parser.add_argument("--version", action="version", version=version("desktop-intervention"))
         commands = parser.add_subparsers(dest="command")
-        commands.add_parser("api", help="Start the local API")
+        commands.add_parser("api", help="Run the local API and HTTP MCP endpoint")
         commands.add_parser("mcp", help="Start the MCP stdio client")
         initialize = commands.add_parser("initialize", help="Create local configuration and credentials")
         initialize.add_argument("--negative-screen", dest="negativeScreen")
@@ -48,7 +48,7 @@ class Entrypoint:
         self._installation.prepareEnvironment()
         sys.argv = [sys.argv[0]]
         if args.command == "api":
-            apiMain()
+            runtimeMain(self._installation.directory / "stop.request")
             return
 
         mcpMain()

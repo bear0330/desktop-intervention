@@ -34,6 +34,7 @@ class WindowsBuild:
         for name in ("install.config.json", "config.example.json", "LICENSE"):
             shutil.copy2(self.root / name, self.payload / name)
 
+        shutil.copy2(self.root / "scripts" / "Background.ps1", self.payload / "Background.ps1")
         self._run([str(self.payload / "desktop-intervention.exe"), "--version"])
 
     def buildInstaller(self):
