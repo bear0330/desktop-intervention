@@ -3,6 +3,7 @@ import os
 import secrets
 from pathlib import Path
 
+from .ToolCatalog import ToolCatalog
 from .ToolInstaller import ToolInstaller
 
 
@@ -23,8 +24,8 @@ class Installation:
             self.configPath.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
 
         config = json.loads(self.configPath.read_text(encoding="utf-8"))
-        for key, value in (("negative_screen_executable", negativeScreenExecutable),
-                           ("nircmd_executable", nirCmdExecutable)):
+        for package, value in ((ToolCatalog.NEGATIVE_SCREEN, negativeScreenExecutable),
+                               (ToolCatalog.NIR_CMD, nirCmdExecutable)):
             if not value:
                 continue
 
@@ -32,7 +33,7 @@ class Installation:
             if not executable.is_file():
                 raise FileNotFoundError(f"Selected tool was not found: {executable}")
 
-            config[key] = str(executable)
+            config[package.configKey] = str(executable)
 
         if provisionTools:
             ToolInstaller(self.directory).provision(config)

@@ -5,14 +5,8 @@ from .Process import ManagedProcess
 class NirCmd:
     """Translate typed alert options into fixed local NirCmd commands."""
 
-    def __init__(self, executable):
-        self._executable = executable
-
-    @property
-    def available(self):
-        return self._executable.is_file()
-
-    def command(self, kind, options, remainingSeconds):
+    @staticmethod
+    def command( kind, options, remainingSeconds):
         if kind == AlertKind.BEEP:
             milliseconds = min(options.toneMilliseconds, max(1, int(remainingSeconds * 1000)))
             return ["beep", str(options.frequencyHz), str(milliseconds)]
@@ -25,6 +19,13 @@ class NirCmd:
             return ["infobox", options.message, options.title]
 
         raise ValueError("Unsupported alert kind")
+
+    def __init__(self, executable):
+        self._executable = executable
+
+    @property
+    def available(self):
+        return self._executable.is_file()
 
     def start(self, arguments):
         process = ManagedProcess(self._executable)

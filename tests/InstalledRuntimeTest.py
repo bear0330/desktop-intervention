@@ -43,12 +43,12 @@ class InstalledRuntimeTest(unittest.IsolatedAsyncioTestCase):
         deadline = asyncio.get_running_loop().time() + 10
         try:
             while asyncio.get_running_loop().time() < deadline:
-                if logPath.exists() and '"infobox"' in logPath.read_text(encoding="utf-8"):
+                if logPath.exists() and '"win", "settopmost", "process"' in logPath.read_text(encoding="utf-8"):
                     break
 
                 await asyncio.sleep(0.1)
             else:
-                self.fail("Selected executable must receive the dialog command")
+                self.fail("Selected executable must receive the dialog promotion command")
 
             status = await session.call_tool("getInterventionStatus", {})
             self.assertFalse(status.isError, "Installed MCP must report combined interventions")

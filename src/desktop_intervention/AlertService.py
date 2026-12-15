@@ -35,6 +35,11 @@ class AlertService:
     def _launch(self, kind, options, deadline, now):
         return self._adapter.start(self._adapter.command(kind, options, deadline - now))
 
+    def status(self):
+        return {kind.name.lower(): {"expiresAt": lease.expiresAt.isoformat(),
+                                    "running": lease.process.running}
+                for kind, lease in self._leases.items()}
+
     async def stop(self, kind):
         lease = self._leases.get(kind)
         if lease is None:
@@ -129,8 +134,3 @@ class AlertService:
                     await self.stop(kind)
                 except AlertError:
                     self._logger.exception("Alert cleanup remains pending")
-
-    def status(self):
-        return {kind.name.lower(): {"expiresAt": lease.expiresAt.isoformat(),
-                                    "running": lease.process.running}
-                for kind, lease in self._leases.items()}

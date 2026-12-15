@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .Contracts import DisplayResource
+from .ToolCatalog import ToolCatalog
 
 
 @dataclass(frozen=True)
@@ -15,11 +16,6 @@ class APISettings:
     negativeScreenExecutable: Path
     nirCmdExecutable: Path
     pausePath: Path | None = None
-
-    @staticmethod
-    def resolveExecutable(directory, value):
-        path = Path(os.path.expandvars(value)).expanduser()
-        return (directory / path).resolve()
 
     @classmethod
     def load(cls):
@@ -36,8 +32,8 @@ class APISettings:
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("Invalid NegativeScreen endpoint")
 
-        negativeScreenExecutable = cls.resolveExecutable(path.parent, data.get("negative_screen_executable", "tools/NegativeScreen.exe"))
-        nirCmdExecutable = cls.resolveExecutable(path.parent, data.get("nircmd_executable", "tools/nircmd.exe"))
+        negativeScreenExecutable = ToolCatalog.NEGATIVE_SCREEN.resolve(path.parent, data)
+        nirCmdExecutable = ToolCatalog.NIR_CMD.resolve(path.parent, data)
 
         return cls(ClientSettings.readToken(), port, negativeScreenURL, negativeScreenExecutable, nirCmdExecutable, path.parent / "pause.request")
 

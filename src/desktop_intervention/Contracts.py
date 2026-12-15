@@ -3,17 +3,20 @@ from enum import IntEnum
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-class Effect(IntEnum):
-    GRAYSCALE = 1
-    INVERSION = 2
-    RED = 3
-
+class NamedKind(IntEnum):
     @classmethod
     def fromName(cls, name):
         member = cls.__members__.get(name.upper())
         if member is None:
-            raise ValueError("Unknown display effect")
+            raise ValueError(f"Unknown {cls.__name__}: {name}")
+
         return member
+
+
+class Effect(NamedKind):
+    GRAYSCALE = 1
+    INVERSION = 2
+    RED = 3
 
 
 class DisplayResource:
@@ -22,19 +25,11 @@ class DisplayResource:
     MAX_DURATION_SECONDS = 900
     DEFAULT_API_URL = "http://127.0.0.1:8765"
 
-class AlertKind(IntEnum):
+class AlertKind(NamedKind):
     BEEP = 1
     SPEECH = 2
     NOTIFICATION = 3
     DIALOG = 4
-
-    @classmethod
-    def fromName(cls, name):
-        member = cls.__members__.get(name.upper())
-        if member is None:
-            raise ValueError("Unknown alert kind")
-
-        return member
 
 
 class InterventionResource:

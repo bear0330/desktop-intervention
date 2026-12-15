@@ -10,5 +10,7 @@ if __name__ == "__main__":
     with logPath.open("a", encoding="utf-8") as output:
         output.write(json.dumps(sys.argv[1:], ensure_ascii=False) + "\n")
 
-    if sys.argv[1] != "win":
+    if sys.argv[1] == "beep":
+        time.sleep(int(sys.argv[3]) / 1000)
+    elif sys.argv[1] != "win":
         time.sleep(10)

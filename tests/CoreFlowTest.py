@@ -17,7 +17,7 @@ import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from desktop_intervention.Contracts import DisplayResource
+from desktop_intervention.Contracts import DisplayResource, InterventionResource
 
 
 class SubstituteServer(ThreadingHTTPServer):
@@ -142,9 +142,7 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                                        headers={"Authorization": f"Bearer {token}"}, trust_env=False)
         self.addAsyncCleanup(self.client.aclose)
         await self._waitFor(self._ready)
-        self.addAsyncCleanup(self.client.delete, DisplayResource.INTERVENTION)
-        if self.alertExecutable:
-            self.addAsyncCleanup(self.client.delete, "/api/v1/interventions")
+        self.addAsyncCleanup(self.client.delete, InterventionResource.INTERVENTIONS)
 
     async def testAssistantInterventionCore(self):
         """An assistant discovers, applies, replaces and releases an effect through real MCP and HTTP."""
@@ -209,8 +207,27 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self._restored(), "A failed apply must not leave an active lease")
         self.assertEqual(self.substitute.commands, ["SET Red", "DISABLE"], "Rollback must disable the display effect")
 
+    async def _combinedStatus(self):
+        result = await self.client.get(InterventionResource.INTERVENTIONS)
+        result.raise_for_status()
+        return result.json()
+
+    async def _combinedRestored(self):
+        status = await self._combinedStatus()
+        return status["display"]["mode"] is None and not status["alerts"]
+
+    async def _commandsRepeatedAndPromoted(self):
+        if not self.alertLog.exists():
+            return False
+
+        commands = [json.loads(line) for line in self.alertLog.read_text(encoding="utf-8").splitlines() if line]
+        return (sum(command[0] == "beep" for command in commands) >= 2
+                and any(command[:3] == ["win", "settopmost", "process"] for command in commands)
+                and any(command[:3] == ["speak", "text", "Example text"] for command in commands)
+                and any(command[:2] == ["infobox", "Example dialog"] for command in commands))
+
     async def testAssistantCombinesAndReleasesAlerts(self):
-        """An assistant combines a display effect and multiple independent alerts through real MCP."""
+        """An assistant combines independent capabilities, then the local user overrides them."""
         if not self.alertExecutable:
             self.skipTest("Requires the configured external NirCmd substitute")
 
@@ -221,43 +238,51 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 await session.initialize()
                 result = await session.call_tool("listCapabilities", {})
                 self.assertFalse(result.isError, "Assistant must discover available capabilities")
-                result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 30})
+                result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 45})
                 self.assertFalse(result.isError, "Display intervention must remain usable")
-                for kind, options in (("beep", {"durationSeconds": 30}),
-                                      ("speech", {"durationSeconds": 30, "message": "Example text"}),
-                                      ("dialog", {"durationSeconds": 30, "message": "Example dialog"})):
+                for kind, options in (("beep", {"durationSeconds": 45, "repeatIntervalSeconds": 5}),
+                                      ("speech", {"durationSeconds": 45, "message": "Example text"}),
+                                      ("dialog", {"durationSeconds": 45, "message": "Example dialog"})):
                     result = await session.call_tool("setAlert", {"kind": kind, "options": options})
                     self.assertFalse(result.isError, f"The {kind} alert must succeed")
 
-                async def commandsStarted():
-                    if not self.alertLog.exists():
-                        return False
-                    return all(name in self.alertLog.read_text(encoding="utf-8")
-                               for name in ('"beep"', '"speak"', '"infobox"'))
-
-                await self._waitFor(commandsStarted)
-                status = (await self.client.get("/api/v1/interventions")).json()
+                await self._waitFor(self._commandsRepeatedAndPromoted, timeout=15)
+                status = await self._combinedStatus()
                 self.assertEqual(status["display"]["mode"], "grayscale", "Alerts must not replace the display effect")
                 self.assertEqual(set(status["alerts"]), {"beep", "speech", "dialog"}, "Independent alerts must coexist")
-                denied = await self.client.put("/api/v1/alerts/speech", json={"message": "~$clipboard$", "durationSeconds": 5})
-                self.assertEqual(denied.status_code, 422, "NirCmd variable expansion must be rejected")
 
+                speechPath = InterventionResource.ALERT.format(kind="speech")
+                denied = await self.client.put(speechPath, json={"message": "~$clipboard$", "durationSeconds": 5})
+                self.assertEqual(denied.status_code, 422, "NirCmd variable expansion must be rejected")
+                denied = await self.client.put(speechPath, headers={"Authorization": "Bearer wrong"},
+                                               json={"message": "Example", "durationSeconds": 5})
+                self.assertEqual(denied.status_code, 401, "Alerts require the same authorization as display effects")
+
+                result = await session.call_tool("stopAlert", {"kind": "speech"})
+                self.assertFalse(result.isError, "One alert can be released independently")
+                status = await self._combinedStatus()
+                self.assertEqual(set(status["alerts"]), {"beep", "dialog"}, "Other alerts must remain active")
                 result = await session.call_tool("clearAllInterventions", {})
                 self.assertFalse(result.isError, "Assistant must be able to release all interventions")
-                status = (await self.client.get("/api/v1/interventions")).json()
-                self.assertIsNone(status["display"]["mode"], "Color must be restored")
-                self.assertEqual(status["alerts"], {}, "All owned alert processes must be stopped")
+                self.assertTrue(await self._combinedRestored(), "All owned effects and alert processes must be stopped")
 
-                (self.directory / "pause.request").touch()
-                denied = await self.client.put("/api/v1/alerts/beep", json={"durationSeconds": 5})
-                self.assertEqual(denied.status_code, 409, "Local pause must prevent remote intervention")
-                (self.directory / "pause.request").unlink()
-                result = await self.client.put("/api/v1/alerts/notification",
-                                               json={"message": "Example", "durationSeconds": 1})
+                result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 30})
+                self.assertFalse(result.isError, "A new intervention must be available after release")
+                result = await session.call_tool("setAlert", {"kind": "dialog", "options": {
+                    "message": "Another alert", "durationSeconds": 30}})
+                self.assertFalse(result.isError, "A new alert must be available after release")
+                pausePath = self.directory / "pause.request"
+                pausePath.touch()
+                await self._waitFor(self._combinedRestored)
+                denied = await self.client.put(InterventionResource.ALERT.format(kind="beep"), json={"durationSeconds": 5})
+                self.assertEqual(denied.status_code, 409, "Local pause must prevent new remote alerts")
+                denied = await self.client.put(DisplayResource.INTERVENTION, json={"mode": "red", "durationSeconds": 5})
+                self.assertEqual(denied.status_code, 409, "Local pause must prevent new display effects")
+
+                pausePath.unlink()
+                result = await self.client.put(InterventionResource.ALERT.format(kind="notification"),
+                                               json={"message": "Example", "durationSeconds": 3})
                 self.assertEqual(result.status_code, 200, "Local resume must allow a new alert")
-
-                async def alertExpired():
-                    status = (await self.client.get("/api/v1/interventions")).json()
-                    return status["alerts"] == {}
-
-                await self._waitFor(alertExpired)
+                status = await self._combinedStatus()
+                self.assertIn("notification", status["alerts"], "The new alert must be managed until expiry")
+                await self._waitFor(self._combinedRestored)

@@ -7,7 +7,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from desktop_intervention.ToolInstaller import ToolInstaller, ToolPackage
+from desktop_intervention.ToolCatalog import ToolPackage
+from desktop_intervention.ToolInstaller import ToolInstaller
 
 
 class ToolArchiveHandler(BaseHTTPRequestHandler):
