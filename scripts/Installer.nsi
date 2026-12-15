@@ -37,6 +37,11 @@ Function BrowseNegativeScreen
 FunctionEnd
 
 Function BackendPage
+    IfFileExists "$INSTDIR\config.json" ExistingConfig
+    ${If} $NegativeScreenPath == ""
+        StrCpy $NegativeScreenPath "$INSTDIR\tools\NegativeScreen.exe"
+    ${EndIf}
+ExistingConfig:
     nsDialogs::Create 1018
     Pop $Dialog
     ${If} $Dialog == error
@@ -115,6 +120,11 @@ Section Uninstall
     ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Remove' $0
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "Unable to stop the background task safely."
+        Abort
+    ${EndIf}
+    ExecWait '"$INSTDIR\desktop-intervention.exe" deinitialize' $0
+    ${If} $0 != 0
+        MessageBox MB_ICONSTOP "External configuration has changed. Review the saved NegativeScreen backup before uninstalling."
         Abort
     ${EndIf}
     ExecWait '"$INSTDIR\desktop-intervention.exe" uninstall --target all' $0

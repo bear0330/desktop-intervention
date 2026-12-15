@@ -31,6 +31,9 @@ jobs:
           $port = 18990
           $fixture = Join-Path $installDir 'NegativeScreenSubstitute.py'
           (Get-Content tests/fixtures/NegativeScreenSubstitute.py -Raw).Replace('PORT = 8990', "PORT = $port") | Set-Content $fixture
+          $tools = Join-Path $installDir 'tools'
+          New-Item -ItemType Directory -Path $tools -Force | Out-Null
+          Copy-Item (Get-Command python).Source (Join-Path $tools 'NegativeScreen.exe')
           $backend = Start-Process python -ArgumentList ('"{0}"' -f $fixture) -WorkingDirectory $installDir -PassThru
           try {
           @{

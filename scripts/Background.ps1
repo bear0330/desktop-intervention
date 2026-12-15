@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)]
-    [ValidateSet('Install','Remove')]
+    [ValidateSet('Install','Remove','Run')]
     [string]$Operation
 )
 
@@ -9,6 +9,12 @@ $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 $taskName = 'Desktop Intervention-' + $identity.User.Value
 $binary = Join-Path $PSScriptRoot 'desktop-intervention.exe'
 $stopPath = Join-Path $PSScriptRoot 'stop.request'
+
+if ($Operation -eq 'Run') {
+    $logPath = Join-Path $PSScriptRoot 'runtime.log'
+    & $binary api 2>&1 | Out-File -LiteralPath $logPath -Append -Encoding utf8
+    exit $LASTEXITCODE
+}
 
 function Wait-TaskState {
     param([string]$Expected, [int]$TimeoutSeconds = 30)
@@ -40,7 +46,10 @@ if (Test-Path -LiteralPath $stopPath) {
     Remove-Item -LiteralPath $stopPath -Force
 }
 
-$action = New-ScheduledTaskAction -Execute $binary -Argument 'api' -WorkingDirectory $PSScriptRoot
+$powershell = Join-Path $PSHOME 'powershell.exe'
+$scriptPath = Join-Path $PSScriptRoot 'Background.ps1'
+$arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Operation Run' -f $scriptPath
+$action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments -WorkingDirectory $PSScriptRoot
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $identity.Name
 $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -48,11 +57,12 @@ Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Pr
 try {
     Start-ScheduledTask -TaskName $taskName
     $config = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'config.json') -Raw | ConvertFrom-Json
+    $port = if ($null -ne $config.api_port) { $config.api_port } else { 8765 }
     $token = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'api-token.txt') -Raw).Trim()
     $deadline = (Get-Date).AddSeconds(30)
     do {
         try {
-            $response = Invoke-WebRequest -Uri "http://127.0.0.1:$($config.api_port)/api/v1/display/effects" -Headers @{Authorization = "Bearer $token"} -UseBasicParsing -TimeoutSec 2
+            $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/v1/display/effects" -Headers @{Authorization = "Bearer $token"} -UseBasicParsing -TimeoutSec 2
             if ($response.StatusCode -eq 200) { return }
         } catch {
             Write-Verbose $_.Exception.Message

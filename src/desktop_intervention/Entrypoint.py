@@ -9,6 +9,8 @@ from mcp_install.Install import main as installMain
 from .Runtime import main as runtimeMain
 from .Installation import Installation
 from .MCP import main as mcpMain
+from .NegativeScreenConfig import NegativeScreenConfig
+from .Settings import APISettings
 
 
 class Entrypoint:
@@ -29,6 +31,7 @@ class Entrypoint:
         commands.add_parser("mcp", help="Start the MCP stdio client")
         initialize = commands.add_parser("initialize", help="Create local configuration and credentials")
         initialize.add_argument("--negative-screen", dest="negativeScreen")
+        commands.add_parser("deinitialize", help="Restore external tool configuration")
         commands.add_parser("install", add_help=False, help="Register MCP with AI clients")
         commands.add_parser("uninstall", add_help=False, help="Remove MCP registration")
 
@@ -43,6 +46,16 @@ class Entrypoint:
         args = parser.parse_args(arguments)
         if args.command == "initialize":
             self._installation.initialize(args.negativeScreen)
+            self._installation.prepareEnvironment()
+            settings = APISettings.load()
+            if sys.platform == "win32":
+                NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).configure(
+                    settings.negativeScreenExecutable, settings.negativeScreenURL)
+            return
+
+        if args.command == "deinitialize":
+            if sys.platform == "win32":
+                NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).restore()
             return
 
         self._installation.prepareEnvironment()
