@@ -122,3 +122,7 @@ python -m unittest discover -s tests -p "*Test.py" -v
 Core tests use the real MCP stdio client, live local HTTP service and an isolated HTTP substitute for the external Windows program. To exercise a real dedicated NegativeScreen instance, explicitly set DESKTOP_INTERVENTION_TEST_NEGATIVESCREEN_URL=http://localhost:8990/ before the run; this visibly changes the screen. Verify grayscale, inversion, expiry, manual restore and native exit on Windows before relying on it remotely. No production credentials are used.
 
 The original engineering standards are supplied privately by the owner; see AGENTS.md.
+
+### MCP client registration diagnostics
+
+Setup starts the authenticated REST and HTTP MCP runtime before registering clients. Each client is registered separately using mcp-install. A client-specific failure does not stop setup or the runtime; consult `mcp-registration.log` in the installation directory for the affected client and error (API token redacted). Re-running setup retries registration. Uninstall attempts removal independently for each client; if one fails, the log is retained for manual cleanup. No extra setup choices are required.

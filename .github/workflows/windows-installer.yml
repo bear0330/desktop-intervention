@@ -71,6 +71,11 @@ jobs:
             negative_screen_executable = "tools/NegativeScreen.exe"
             nircmd_executable = "tools/nircmd.exe"
           } | ConvertTo-Json | Set-Content (Join-Path $installDir 'config.json')
+          # Reproduce an existing client configuration that cannot be parsed.
+          $claudeDir = Join-Path $env:APPDATA 'Claude'
+          New-Item -ItemType Directory -Path $claudeDir -Force | Out-Null
+          $claudeConfig = Join-Path $claudeDir 'claude_desktop_config.json'
+          Set-Content -LiteralPath $claudeConfig -Value '{ invalid json'
           $setup = Start-Process -FilePath "$PWD\dist\desktop-intervention-setup.exe" -ArgumentList "/S /D=$installDir" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
           $env:DESKTOP_INTERVENTION_TEST_BINARY = Join-Path $installDir 'desktop-intervention.exe'
@@ -78,7 +83,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Installed binary failed' }
           if (-not (Test-Path (Join-Path $installDir 'config.json'))) { throw 'Configuration missing' }
           if (-not (Test-Path (Join-Path $installDir 'api-token.txt'))) { throw 'Local API token missing' }
+          $registrationLog = Join-Path $installDir 'mcp-registration.log'
+          $registration = Get-Content -LiteralPath $registrationLog -Raw
+          if ($registration -notmatch '(?s)\[claude-desktop\].*?FAILED:') { throw 'Expected Claude registration failure not logged' }
+          if ($registration -notmatch 'Installed desktop-intervention into Codex') { throw 'Codex registration did not continue' }
+          if ((Get-Content -LiteralPath $claudeConfig -Raw).Trim() -ne '{ invalid json') { throw 'Invalid client configuration was overwritten' }
           $token = (Get-Content (Join-Path $installDir 'api-token.txt') -Raw).Trim()
+          if ($registration.Contains($token)) { throw 'Registration log contains API token' }
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_URL = 'http://127.0.0.1:18765'
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_TOKEN = $token
           python -m unittest tests.InstalledRuntimeTest -v
@@ -87,6 +98,8 @@ jobs:
           if ($uninstall.ExitCode -ne 0) { throw 'Uninstall failed' }
           $taskName = 'Desktop Intervention-' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           if (Get-ScheduledTask | Where-Object TaskName -eq $taskName) { throw 'Background task was not removed' }
+          $codexConfig = Join-Path $HOME '.codex/config.toml'
+          if ((Get-Content -LiteralPath $codexConfig -Raw) -match 'mcp_servers\.desktop-intervention') { throw 'Codex registration was not removed' }
           } finally {
             Stop-Process -Id $backend.Id -ErrorAction SilentlyContinue
           }

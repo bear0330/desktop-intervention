@@ -8,6 +8,7 @@ from mcp_install.Install import main as installMain
 
 from .Runtime import main as runtimeMain
 from .Installation import Installation
+from .ClientRegistration import ClientRegistration
 from .MCP import main as mcpMain
 from .NegativeScreenConfig import NegativeScreenConfig
 from .Settings import APISettings
@@ -33,6 +34,8 @@ class Entrypoint:
         initialize = commands.add_parser("initialize", help="Create local configuration and credentials")
         initialize.add_argument("--negative-screen", dest="negativeScreen")
         commands.add_parser("deinitialize", help="Restore external tool configuration")
+        commands.add_parser("register-clients", help="Register all clients independently")
+        commands.add_parser("unregister-clients", help="Remove all client registrations independently")
         commands.add_parser("install", add_help=False, help="Register MCP with AI clients")
         commands.add_parser("uninstall", add_help=False, help="Remove MCP registration")
 
@@ -58,6 +61,14 @@ class Entrypoint:
         if args.command == "deinitialize":
             if sys.platform == "win32":
                 NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).restore(strict=False)
+            return
+
+        if args.command in ("register-clients", "unregister-clients"):
+            failures = ClientRegistration(self._installation).run(uninstall=args.command == "unregister-clients")
+            if failures:
+                print("MCP client registration warnings; see mcp-registration.log")
+                raise SystemExit(2)
+
             return
 
         self._installation.prepareEnvironment()

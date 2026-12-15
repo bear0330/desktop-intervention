@@ -103,16 +103,15 @@ NoPreviousTask:
     WriteRegStr HKCU "${REG_KEY}" "DisplayIcon" "$INSTDIR\desktop-intervention.exe"
     WriteRegDWORD HKCU "${REG_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${REG_KEY}" "NoRepair" 1
-    ExecWait '"$INSTDIR\desktop-intervention.exe" install --target all --overwrite' $0
-    ${If} $0 != 0
-        MessageBox MB_ICONSTOP "MCP registration failed."
-        Abort
-    ${EndIf}
-
     ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Install' $0
     ${If} $0 != 0
         MessageBox MB_ICONSTOP "Automatic startup failed. Check the NegativeScreen executable and configuration."
         Abort
+    ${EndIf}
+
+    ExecWait '"$INSTDIR\desktop-intervention.exe" register-clients' $0
+    ${If} $0 != 0
+        DetailPrint "Some MCP clients could not be registered. See mcp-registration.log. REST and HTTP MCP are running."
     ${EndIf}
 SectionEnd
 
@@ -127,10 +126,9 @@ Section Uninstall
         MessageBox MB_ICONSTOP "Unable to restore the external configuration safely."
         Abort
     ${EndIf}
-    ExecWait '"$INSTDIR\desktop-intervention.exe" uninstall --target all' $0
+    ExecWait '"$INSTDIR\desktop-intervention.exe" unregister-clients' $0
     ${If} $0 != 0
-        MessageBox MB_ICONSTOP "MCP removal failed. Close your AI clients and retry."
-        Abort
+        DetailPrint "Some client registrations could not be removed. See mcp-registration.log."
     ${EndIf}
     ClearErrors
     Delete "$INSTDIR\desktop-intervention.exe"
