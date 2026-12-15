@@ -25,6 +25,7 @@ class DisplayResource:
     MAX_DURATION_SECONDS = 900
     DEFAULT_API_URL = "http://127.0.0.1:8765"
 
+
 class AlertKind(NamedKind):
     BEEP = 1
     SPEECH = 2

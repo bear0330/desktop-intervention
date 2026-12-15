@@ -6,7 +6,7 @@ class NirCmd:
     """Translate typed alert options into fixed local NirCmd commands."""
 
     @staticmethod
-    def command( kind, options, remainingSeconds):
+    def command(kind, options, remainingSeconds):
         if kind == AlertKind.BEEP:
             milliseconds = min(options.toneMilliseconds, max(1, int(remainingSeconds * 1000)))
             return ["beep", str(options.frequencyHz), str(milliseconds)]

@@ -37,6 +37,7 @@ class ToolInstaller:
     def _install(self, package, target):
         print(f"Downloading {target.name} {package.version}", flush=True)
         data = self._download(package)
+
         target.parent.mkdir(parents=True, exist_ok=True)
         distributions = target.parent / "distributions"
         distributions.mkdir(exist_ok=True)

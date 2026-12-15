@@ -51,11 +51,11 @@ class DesktopAPI:
         self.app.add_api_route(InterventionResource.INTERVENTIONS, self.clear, methods=["DELETE"])
         self.app.add_api_route(InterventionResource.ALERT, self.applyAlert, methods=["PUT"])
         self.app.add_api_route(InterventionResource.ALERT, self.stopAlert, methods=["DELETE"])
+
         for error in (DisplayError, AlertError):
             self.app.add_exception_handler(error, self._backendFailure)
         for error in (RestorePendingError, InterventionPausedError):
             self.app.add_exception_handler(error, self._conflict)
-
 
     async def _authenticate(self, credentials: HTTPAuthorizationCredentials | None = Depends(HTTPBearer(auto_error=False))):
         if credentials is None or not hmac.compare_digest(credentials.credentials.encode(), self._settings.token.encode()):

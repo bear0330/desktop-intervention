@@ -81,6 +81,7 @@ class AlertService:
         await self.stop(kind)
         now = time.monotonic()
         deadline = now + options.durationSeconds
+
         try:
             process = self._launch(kind, options, deadline, now)
         except OSError as error:
@@ -109,6 +110,7 @@ class AlertService:
             self._logger.error("Alert %s exited with code %s", kind.name, lease.process.exitCode)
             await self.stop(kind)
             return
+
         if not lease.options.repeatIntervalSeconds:
             await self.stop(kind)
             return

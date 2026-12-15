@@ -40,6 +40,7 @@ class InstalledRuntimeTest(unittest.IsolatedAsyncioTestCase):
         result = await session.call_tool("setAlert", {"kind": "dialog", "options": {
             "message": "Installed alert test", "durationSeconds": 15}})
         self.assertFalse(result.isError, "Installed MCP must launch the selected NirCmd executable")
+
         deadline = asyncio.get_running_loop().time() + 10
         try:
             while asyncio.get_running_loop().time() < deadline:

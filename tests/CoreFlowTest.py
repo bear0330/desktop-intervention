@@ -238,6 +238,7 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 await session.initialize()
                 result = await session.call_tool("listCapabilities", {})
                 self.assertFalse(result.isError, "Assistant must discover available capabilities")
+
                 result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 45})
                 self.assertFalse(result.isError, "Display intervention must remain usable")
                 for kind, options in (("beep", {"durationSeconds": 45, "repeatIntervalSeconds": 5}),
@@ -262,6 +263,7 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(result.isError, "One alert can be released independently")
                 status = await self._combinedStatus()
                 self.assertEqual(set(status["alerts"]), {"beep", "dialog"}, "Other alerts must remain active")
+
                 result = await session.call_tool("clearAllInterventions", {})
                 self.assertFalse(result.isError, "Assistant must be able to release all interventions")
                 self.assertTrue(await self._combinedRestored(), "All owned effects and alert processes must be stopped")
