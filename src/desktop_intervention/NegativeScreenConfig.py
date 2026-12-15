@@ -75,7 +75,7 @@ class NegativeScreenConfig:
                                encoding="utf-8")
         self._target.write_bytes(updated)
 
-    def restore(self):
+    def restore(self, strict=True):
         if not self._state.exists():
             return
 
@@ -87,7 +87,9 @@ class NegativeScreenConfig:
                 self._target.unlink()
         else:
             self._logger.warning("NegativeScreen configuration changed externally; preserving it and the backup")
-            raise RuntimeError("NegativeScreen configuration changed after setup; review the saved backup")
+            if strict:
+                raise RuntimeError("NegativeScreen configuration changed after setup; review the saved backup")
+            return
 
         self._state.unlink()
         self._backup.unlink(missing_ok=True)

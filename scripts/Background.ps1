@@ -11,6 +11,8 @@ $binary = Join-Path $PSScriptRoot 'desktop-intervention.exe'
 $stopPath = Join-Path $PSScriptRoot 'stop.request'
 
 if ($Operation -eq 'Run') {
+    # Native application stderr is part of the runtime log, not a PowerShell terminating error.
+    $ErrorActionPreference = 'Continue'
     $logPath = Join-Path $PSScriptRoot 'runtime.log'
     & $binary api 2>&1 | Out-File -LiteralPath $logPath -Append -Encoding utf8
     exit $LASTEXITCODE

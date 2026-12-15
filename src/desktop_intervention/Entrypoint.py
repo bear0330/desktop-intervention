@@ -55,7 +55,7 @@ class Entrypoint:
 
         if args.command == "deinitialize":
             if sys.platform == "win32":
-                NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).restore()
+                NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).restore(strict=False)
             return
 
         self._installation.prepareEnvironment()

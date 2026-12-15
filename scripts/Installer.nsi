@@ -124,7 +124,7 @@ Section Uninstall
     ${EndIf}
     ExecWait '"$INSTDIR\desktop-intervention.exe" deinitialize' $0
     ${If} $0 != 0
-        MessageBox MB_ICONSTOP "External configuration has changed. Review the saved NegativeScreen backup before uninstalling."
+        MessageBox MB_ICONSTOP "Unable to restore the external configuration safely."
         Abort
     ${EndIf}
     ExecWait '"$INSTDIR\desktop-intervention.exe" uninstall --target all' $0
