@@ -26,7 +26,8 @@ class WindowsBuild:
 
     def buildBinary(self):
         self._run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
-                   "--name", "desktop-intervention", "--collect-all", "mcp",
+                   "--name", "desktop-intervention", "--collect-all", "mcp.server",
+                   "--collect-data", "mcp", "--exclude-module", "mcp.cli",
                    "--collect-all", "mcp_install", "--collect-all", "uvicorn",
                    "--recursive-copy-metadata", "mcp", "--recursive-copy-metadata", "mcp-install",
                    "--copy-metadata", "desktop-intervention", "scripts/Launcher.py"])
