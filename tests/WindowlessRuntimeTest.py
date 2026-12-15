@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 
+@unittest.skipUnless(os.name == "nt" and os.environ.get("DESKTOP_INTERVENTION_TEST_BACKGROUND"),
+                     "Requires the installed Windows background runtime")
 class WindowlessRuntimeTest(unittest.TestCase):
     def testInstalledRuntimeHasNoConsole(self):
         """The installed task and API run without allocating a Windows console."""
