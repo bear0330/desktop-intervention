@@ -22,7 +22,7 @@ class InstallationTest(unittest.TestCase):
             installation.initialize(executable)
             originalToken = installation.tokenPath.read_text(encoding="utf-8")
             config = json.loads(installation.configPath.read_text(encoding="utf-8"))
-            self.assertEqual(config["negative_screen_executable"], str(executable), "Chosen executable must be retained")
+            self.assertEqual(config["negative_screen_executable"], str(executable.resolve()), "Chosen executable must be retained")
             self.assertEqual(len(originalToken.strip()), 64, "Installation must generate a strong random token")
 
             installation.initialize()
