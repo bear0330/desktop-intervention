@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +24,10 @@ class SubstituteServer(ThreadingHTTPServer):
     def __init__(self, address, handler):
         super().__init__(address, handler)
         self.commands = []
+        self.rejectRed = True
+        self.active = False
+        self.visibleEffect = "Simple Inversion"
+        self.readyAt = 0.0
 
 
 class NegativeScreenSubstitute(BaseHTTPRequestHandler):
@@ -39,8 +44,17 @@ class NegativeScreenSubstitute(BaseHTTPRequestHandler):
         command = self.rfile.read(int(self.headers["Content-Length"])).decode()
         self.server.commands.append(command)
         body = b"Ok.\r\n"
-        if command == "SET Red":
+        if command == "SET Red" and self.server.rejectRed:
             body = b"Effect not found.\r\n"
+        elif command.startswith("SET "):
+            # Model the reported startup race: a newly enabled renderer can retain the old effect.
+            if self.server.active and time.monotonic() >= self.server.readyAt:
+                self.server.visibleEffect = command[4:]
+        elif command == "ENABLE" and not self.server.active:
+            self.server.active = True
+            self.server.readyAt = time.monotonic() + 0.15
+        elif command == "DISABLE":
+            self.server.active = False
 
         self._writeResponse(body)
 
@@ -155,6 +169,19 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.substitute.commands,
                              ["SET Grayscale", "ENABLE", "SET Simple Inversion", "ENABLE", "DISABLE",
                               "SET Grayscale", "ENABLE", "DISABLE"], "Backend commands must match the entire user flow")
+
+    async def testFirstRedRequestAppliesAfterRendererStartup(self):
+        """Regression: one API request must select red even if the first backend SET is lost."""
+        if self.substitute is None:
+            self.skipTest("This scenario requires the isolated timing substitute")
+
+        self.substitute.rejectRed = False
+        response = await self.client.put(DisplayResource.INTERVENTION, json={"mode": "red", "durationSeconds": 10})
+        self.assertEqual(response.status_code, 200, "The assistant's single request must succeed")
+        self.assertEqual(self.substitute.visibleEffect, "Red", "A successful request must not leave the previous inversion")
+        restored = await self.client.delete(DisplayResource.INTERVENTION)
+        self.assertEqual(restored.status_code, 200, "Restoration must remain available")
+        self.assertFalse(self.substitute.active, "The display must be disabled after restoration")
 
     async def testRejectedEffectDoesNotLeaveAnActiveLease(self):
         """An external effect rejection must be reported and restored."""
