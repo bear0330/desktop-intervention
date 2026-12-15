@@ -75,6 +75,14 @@ jobs:
             $setup.WaitForExit()
             Remove-Item -LiteralPath $fresh -Recurse -Force -ErrorAction SilentlyContinue
           }
+      - name: Build isolated Claude Code CLI substitute
+        shell: pwsh
+        run: |
+          $fixtureDir = Join-Path $env:RUNNER_TEMP 'Claude fixture'
+          python -m PyInstaller --noconfirm --onefile --name claude --distpath "$fixtureDir" --workpath "$fixtureDir/build" --specpath "$fixtureDir" tests/fixtures/ClaudeCLISubstitute.py
+          if ($LASTEXITCODE -ne 0) { throw 'Claude CLI substitute build failed' }
+          "CLAUDE_CLI_PATH=$fixtureDir/claude.exe" >> $env:GITHUB_ENV
+          "CLAUDE_TEST_STATE=$fixtureDir/registration.json" >> $env:GITHUB_ENV
       - name: Install and verify packaged MCP and API
         shell: pwsh
         run: |
@@ -109,16 +117,25 @@ jobs:
           $registrationLog = Join-Path $installDir 'mcp-registration.log'
           $registration = Get-Content -LiteralPath $registrationLog -Raw
           if ($registration -notmatch '(?s)\[claude-desktop\].*?FAILED:') { throw 'Expected Claude registration failure not logged' }
+          if (-not (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE)) { throw 'First Claude Code registration failed' }
+          $claudeEntry = Get-Content -LiteralPath $env:CLAUDE_TEST_STATE -Raw | ConvertFrom-Json
+          if ($claudeEntry.command -ne $env:DESKTOP_INTERVENTION_TEST_BINARY) { throw 'Claude Code registered the wrong executable' }
           if ($registration -notmatch 'Installed desktop-intervention into Codex') { throw 'Codex registration did not continue' }
           if ((Get-Content -LiteralPath $claudeConfig -Raw).Trim() -ne '{ invalid json') { throw 'Invalid client configuration was overwritten' }
           $token = (Get-Content (Join-Path $installDir 'api-token.txt') -Raw).Trim()
           if ($registration.Contains($token)) { throw 'Registration log contains API token' }
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_URL = 'http://127.0.0.1:18765'
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_TOKEN = $token
+          if ($claudeEntry.env.DESKTOP_INTERVENTION_TOKEN -ne $token) { throw 'Claude Code registration did not receive the API token' }
+          & $env:DESKTOP_INTERVENTION_TEST_BINARY register-clients
+          # Claude Desktop is deliberately invalid; a warning exit is expected.
+          if ($LASTEXITCODE -ne 2) { throw 'Expected isolated Claude Desktop registration warning' }
+          if (-not (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE)) { throw 'Claude Code overwrite failed' }
           python -m unittest tests.InstalledRuntimeTest -v
           if ($LASTEXITCODE -ne 0) { throw 'Installed runtime flow failed' }
           $uninstall = Start-Process -FilePath (Join-Path $installDir 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
           if ($uninstall.ExitCode -ne 0) { throw 'Uninstall failed' }
+          if (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE) { throw 'Claude Code registration was not removed' }
           $taskName = 'Desktop Intervention-' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           if (Get-ScheduledTask | Where-Object TaskName -eq $taskName) { throw 'Background task was not removed' }
           $codexConfig = Join-Path $HOME '.codex/config.toml'
