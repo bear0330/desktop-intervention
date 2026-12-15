@@ -7,7 +7,7 @@ SetCompressor /SOLID lzma
 !define APP_NAME "Desktop Intervention"
 !define REG_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\desktop-intervention"
 
-Name "${APP_NAME}"
+Name "${APP_NAME} ${APP_VERSION}"
 OutFile "${OUTPUT_DIR}\desktop-intervention-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\desktop-intervention"
 InstallDirRegKey HKCU "${REG_KEY}" "InstallLocation"
@@ -96,6 +96,15 @@ Section "Desktop Intervention (required)" Main
     ${EndIf}
 NoPreviousTask:
     SetOutPath "$INSTDIR"
+    IfFileExists "$INSTDIR\_internal\*.*" 0 ExtractRuntime
+    ClearErrors
+    RMDir /r "$INSTDIR\_internal"
+    ${If} ${Errors}
+        MessageBox MB_ICONSTOP "Unable to replace the old runtime. Close Desktop Intervention and its MCP clients, then run setup again." /SD IDOK
+        Abort
+    ${EndIf}
+ExtractRuntime:
+    SetOverwrite on
     ClearErrors
     File /r "${PAYLOAD}\*"
     ${If} ${Errors}

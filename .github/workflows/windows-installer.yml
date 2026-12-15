@@ -139,8 +139,9 @@ jobs:
           $env:DESKTOP_INTERVENTION_TEST_BACKGROUND = Join-Path $installDir 'desktop-intervention-background.exe'
           python tests/WindowlessRuntimeTest.py
           if ($LASTEXITCODE -ne 0) { throw 'Background process has a console or is not running' }
-          & $env:DESKTOP_INTERVENTION_TEST_BINARY --version
-          if ($LASTEXITCODE -ne 0) { throw 'Installed binary failed' }
+          $expectedVersion = '${{ steps.version.outputs.version }}'
+          $actualVersion = & $env:DESKTOP_INTERVENTION_TEST_BINARY --version
+          if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $expectedVersion) { throw "Installed binary version $actualVersion != $expectedVersion" }
           $tokenPath = Join-Path $installDir 'api-token.txt'
           $token = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_URL = 'http://127.0.0.1:18765'
@@ -154,7 +155,15 @@ jobs:
           if (-not (Test-Path -LiteralPath $env:CLAUDE_TEST_STATE)) { throw 'Legacy Claude Code registration missing' }
           $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\desktop-intervention'
           Set-ItemProperty -LiteralPath $registry -Name DisplayVersion -Value '0.1.2'
+          # Reproduce old distribution metadata left behind by an overlay installation.
+          $internal = Join-Path $installDir '_internal'
+          $legacyMetadata = Join-Path $internal 'desktop_intervention-0.1.3.dist-info'
+          New-Item -ItemType Directory -Path $legacyMetadata -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $legacyMetadata 'METADATA') -Value "Metadata-Version: 2.1`nName: desktop-intervention`nVersion: 0.1.3"
           Invoke-Setup
+          $actualVersion = & $env:DESKTOP_INTERVENTION_TEST_BINARY --version
+          if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $expectedVersion) { throw "Upgraded binary version $actualVersion != $expectedVersion" }
+          if (Test-Path -LiteralPath $legacyMetadata) { throw 'Upgrade retained stale distribution metadata' }
           Assert-NoDesktopRegistration
           if ((Get-Content -LiteralPath $tokenPath -Raw).Trim() -ne $token) { throw 'Upgrade changed API token' }
           if (-not (Get-Content -LiteralPath $claudeConfig -Raw | ConvertFrom-Json).mcpServers.unrelated) { throw 'Unrelated Claude server lost' }
