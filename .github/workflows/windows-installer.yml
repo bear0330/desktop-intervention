@@ -153,7 +153,18 @@ jobs:
           if (-not (Get-Content -LiteralPath $claudeConfig -Raw | ConvertFrom-Json).mcpServers.unrelated) { throw 'Unrelated Claude server lost' }
           if ((Get-Content -LiteralPath $codexConfig -Raw) -notmatch 'mcp_servers\.unrelated') { throw 'Unrelated Codex server lost' }
 
+          # Simulate registrations left by a legacy uninstall, which retained the old log.
+          & $env:DESKTOP_INTERVENTION_TEST_BINARY install --target claude-code
+          if ($LASTEXITCODE -ne 0) { throw 'Residual registration fixture failed' }
+          Add-Content -LiteralPath (Join-Path $installDir 'mcp-registration.log') -Value '=== Register MCP clients ==='
+          Remove-Item -LiteralPath $registry -Recurse
+          Invoke-Setup
+          Assert-NoDesktopRegistration
+
           # The owner explicitly selects one client. A later upgrade must not remove it.
+          & $env:DESKTOP_INTERVENTION_TEST_BINARY install
+          if ($LASTEXITCODE -eq 0) { throw 'An omitted client target must be rejected' }
+          Assert-NoDesktopRegistration
           & $env:DESKTOP_INTERVENTION_TEST_BINARY install --target claude-code
           if ($LASTEXITCODE -ne 0) { throw 'Explicit Claude Code registration failed' }
           $selected = @(Get-ClientSnapshot)
