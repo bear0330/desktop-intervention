@@ -131,7 +131,14 @@ jobs:
           $before = @(Get-ClientSnapshot)
           Invoke-Setup
           if (Compare-Object $before @(Get-ClientSnapshot)) { throw 'Fresh setup modified AI client configuration' }
+          $taskName = 'Desktop Intervention-' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $task = Get-ScheduledTask -TaskName $taskName
+          $action = $task.Actions | Select-Object -First 1
+          if ((Split-Path -Leaf $action.Execute) -ne 'desktop-intervention-background.exe') { throw 'Background task uses a console-capable launcher instead of the windowless executable' }
           $env:DESKTOP_INTERVENTION_TEST_BINARY = Join-Path $installDir 'desktop-intervention.exe'
+          $env:DESKTOP_INTERVENTION_TEST_BACKGROUND = Join-Path $installDir 'desktop-intervention-background.exe'
+          python tests/WindowlessRuntimeTest.py
+          if ($LASTEXITCODE -ne 0) { throw 'Background process has a console or is not running' }
           & $env:DESKTOP_INTERVENTION_TEST_BINARY --version
           if ($LASTEXITCODE -ne 0) { throw 'Installed binary failed' }
           $tokenPath = Join-Path $installDir 'api-token.txt'
