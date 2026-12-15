@@ -18,7 +18,15 @@ class ManagedProcess:
     def running(self):
         return self._process is not None and self._process.poll() is None
 
-    def start(self):
+    @property
+    def exitCode(self):
+        return self._process.poll() if self._process is not None else None
+
+    @property
+    def pid(self):
+        return self._process.pid if self._process is not None else None
+
+    def start(self, arguments=()):
         if self.running:
             raise RuntimeError("The managed process is already running")
         if not self._executable.is_file():
@@ -26,7 +34,9 @@ class ManagedProcess:
 
         environment = dict(os.environ)
         environment.pop("DESKTOP_INTERVENTION_TOKEN", None)
-        self._process = subprocess.Popen([str(self._executable)], cwd=self._executable.parent, env=environment)
+        self._process = subprocess.Popen([str(self._executable), *arguments], cwd=self._executable.parent,
+                                         env=environment, stdin=subprocess.DEVNULL,
+                                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         self._logger.info("Started %s (PID %s)", self._executable.name, self._process.pid)
 
     async def stop(self):

@@ -37,6 +37,9 @@ class Entrypoint:
         commands.add_parser("mcp", help="Start the MCP stdio client")
         initialize = commands.add_parser("initialize", help="Create local configuration and credentials")
         initialize.add_argument("--negative-screen", dest="negativeScreen")
+        initialize.add_argument("--nir-cmd", dest="nirCmd")
+        commands.add_parser("pause", help="Locally pause all interventions")
+        commands.add_parser("resume", help="Locally allow interventions again")
         commands.add_parser("deinitialize", help="Restore external tool configuration")
         cleanup = commands.add_parser("cleanup-legacy-clients", help="Remove previous automatic client registrations")
         cleanup.add_argument("--previous-version", dest="previousVersion", default="")
@@ -55,12 +58,19 @@ class Entrypoint:
         args = parser.parse_args(arguments)
 
         if args.command == "initialize":
-            self._installation.initialize(args.negativeScreen)
+            self._installation.initialize(args.negativeScreen, args.nirCmd, provisionTools=sys.platform == "win32")
             self._installation.prepareEnvironment()
             settings = APISettings.load()
             if sys.platform == "win32":
                 NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).configure(
                     settings.negativeScreenExecutable, settings.negativeScreenURL)
+            return
+
+        if args.command == "pause":
+            self._installation.pausePath.touch()
+            return
+        if args.command == "resume":
+            self._installation.pausePath.unlink(missing_ok=True)
             return
 
         if args.command == "deinitialize":

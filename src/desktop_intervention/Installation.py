@@ -3,6 +3,8 @@ import os
 import secrets
 from pathlib import Path
 
+from .ToolInstaller import ToolInstaller
+
 
 class Installation:
     """Per-user settings and credentials for the packaged executable."""
@@ -12,21 +14,30 @@ class Installation:
         self.configPath = self.directory / "config.json"
         self.tokenPath = self.directory / "api-token.txt"
         self.manifestPath = self.directory / "install.config.json"
+        self.pausePath = self.directory / "pause.request"
 
-    def initialize(self, negativeScreenExecutable=None):
+    def initialize(self, negativeScreenExecutable=None, nirCmdExecutable=None, provisionTools=False):
         self.directory.mkdir(parents=True, exist_ok=True)
         if not self.configPath.exists():
             example = self.directory / "config.example.json"
             self.configPath.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
 
-        if negativeScreenExecutable:
-            executable = Path(negativeScreenExecutable).resolve()
-            if not executable.is_file():
-                raise FileNotFoundError(f"NegativeScreen executable not found: {executable}")
+        config = json.loads(self.configPath.read_text(encoding="utf-8"))
+        for key, value in (("negative_screen_executable", negativeScreenExecutable),
+                           ("nircmd_executable", nirCmdExecutable)):
+            if not value:
+                continue
 
-            config = json.loads(self.configPath.read_text(encoding="utf-8"))
-            config["negative_screen_executable"] = str(executable)
-            self.configPath.write_text(json.dumps(config, indent=4) + "\n", encoding="utf-8")
+            executable = Path(value).resolve()
+            if not executable.is_file():
+                raise FileNotFoundError(f"Selected tool was not found: {executable}")
+
+            config[key] = str(executable)
+
+        if provisionTools:
+            ToolInstaller(self.directory).provision(config)
+
+        self.configPath.write_text(json.dumps(config, indent=4) + "\n", encoding="utf-8")
 
         if not self.tokenPath.exists():
             with self.tokenPath.open("x", encoding="utf-8") as output:

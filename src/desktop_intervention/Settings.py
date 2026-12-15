@@ -14,9 +14,10 @@ class APISettings:
     negativeScreenURL: str
     negativeScreenExecutable: Path
     nirCmdExecutable: Path
+    pausePath: Path | None = None
 
     @staticmethod
-    def _resolveExecutable(directory, value):
+    def resolveExecutable(directory, value):
         path = Path(os.path.expandvars(value)).expanduser()
         return (directory / path).resolve()
 
@@ -35,10 +36,10 @@ class APISettings:
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("Invalid NegativeScreen endpoint")
 
-        negativeScreenExecutable = cls._resolveExecutable(path.parent, data.get("negative_screen_executable", "tools/NegativeScreen.exe"))
-        nirCmdExecutable = cls._resolveExecutable(path.parent, data.get("nircmd_executable", "tools/nircmd.exe"))
+        negativeScreenExecutable = cls.resolveExecutable(path.parent, data.get("negative_screen_executable", "tools/NegativeScreen.exe"))
+        nirCmdExecutable = cls.resolveExecutable(path.parent, data.get("nircmd_executable", "tools/nircmd.exe"))
 
-        return cls(ClientSettings.readToken(), port, negativeScreenURL, negativeScreenExecutable, nirCmdExecutable)
+        return cls(ClientSettings.readToken(), port, negativeScreenURL, negativeScreenExecutable, nirCmdExecutable, path.parent / "pause.request")
 
 
 @dataclass(frozen=True)
