@@ -18,6 +18,7 @@ ShowUninstDetails show
 Var NegativeScreenPath
 Var PathControl
 Var Dialog
+Var PreviousVersion
 
 !insertmacro MUI_PAGE_WELCOME
 Page custom BackendPage BackendPageLeave
@@ -85,6 +86,7 @@ FunctionEnd
 
 Section "Desktop Intervention (required)" Main
     SectionIn RO
+    ReadRegStr $PreviousVersion HKCU "${REG_KEY}" "DisplayVersion"
     IfFileExists "$INSTDIR\Background.ps1" 0 NoPreviousTask
     ExecWait 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\Background.ps1" -Operation Remove' $0
     ${If} $0 != 0
@@ -126,9 +128,9 @@ NoPreviousTask:
         Abort
     ${EndIf}
 
-    ExecWait '"$INSTDIR\desktop-intervention.exe" register-clients' $0
+    ExecWait '"$INSTDIR\desktop-intervention.exe" cleanup-legacy-clients --previous-version="$PreviousVersion"' $0
     ${If} $0 != 0
-        DetailPrint "Some MCP clients could not be registered. See mcp-registration.log. REST and HTTP MCP are running."
+        DetailPrint "Some legacy MCP registrations could not be removed. See mcp-registration.log. REST and HTTP MCP are running."
     ${EndIf}
 SectionEnd
 

@@ -22,6 +22,9 @@ class ClientRegistration:
         InstallCommand(args, config, self._installation.manifestPath).run()
 
     def run(self, uninstall=False, targets=None):
+        if not uninstall and not targets:
+            raise ValueError("Specify which MCP clients to register")
+
         self._installation.prepareEnvironment()
         os.environ["DESKTOP_INTERVENTION_MCP_BINARY"] = sys.executable
         token = os.environ["DESKTOP_INTERVENTION_TOKEN"]
@@ -42,5 +45,19 @@ class ClientRegistration:
                 log.write(f"\n[{target}]\n")
                 log.write(output.getvalue().replace(token, "<redacted>"))
                 log.flush()
+
+        return failures
+
+    def cleanupLegacy(self, previousVersion):
+        legacyVersions = ("0.1.0", "0.1.1", "0.1.2")
+        marker = "=== Legacy automatic registration cleanup attempted ==="
+        log = self._logPath.read_text(encoding="utf-8") if self._logPath.exists() else ""
+        pending = log.rfind("=== Register MCP clients ===") > log.rfind(marker)
+        if previousVersion not in legacyVersions and not pending:
+            return []
+
+        failures = self.run(uninstall=True)
+        with self._logPath.open("a", encoding="utf-8") as output:
+            output.write("\n" + marker + "\n")
 
         return failures

@@ -19,6 +19,10 @@ class Entrypoint:
         self._installation = installation
 
     def _runInstaller(self, arguments):
+        if not any(argument in ("--target", "--help", "-h") or argument.startswith("--target=")
+                   for argument in arguments):
+            raise SystemExit("Specify --target explicitly to select an MCP client.")
+
         self._installation.prepareEnvironment()
         os.environ["DESKTOP_INTERVENTION_MCP_BINARY"] = sys.executable
 
@@ -34,7 +38,8 @@ class Entrypoint:
         initialize = commands.add_parser("initialize", help="Create local configuration and credentials")
         initialize.add_argument("--negative-screen", dest="negativeScreen")
         commands.add_parser("deinitialize", help="Restore external tool configuration")
-        commands.add_parser("register-clients", help="Register all clients independently")
+        cleanup = commands.add_parser("cleanup-legacy-clients", help="Remove previous automatic client registrations")
+        cleanup.add_argument("--previous-version", dest="previousVersion", default="")
         commands.add_parser("unregister-clients", help="Remove all client registrations independently")
         commands.add_parser("install", add_help=False, help="Register MCP with AI clients")
         commands.add_parser("uninstall", add_help=False, help="Remove MCP registration")
@@ -63,8 +68,10 @@ class Entrypoint:
                 NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).restore(strict=False)
             return
 
-        if args.command in ("register-clients", "unregister-clients"):
-            failures = ClientRegistration(self._installation).run(uninstall=args.command == "unregister-clients")
+        if args.command in ("cleanup-legacy-clients", "unregister-clients"):
+            registration = ClientRegistration(self._installation)
+            failures = (registration.cleanupLegacy(args.previousVersion) if args.command == "cleanup-legacy-clients"
+                        else registration.run(uninstall=True))
             if failures:
                 print("MCP client registration warnings; see mcp-registration.log")
                 raise SystemExit(2)
