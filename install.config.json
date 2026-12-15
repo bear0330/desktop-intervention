@@ -1,0 +1,13 @@
+{
+    "serverName": "desktop-intervention",
+    "entrypoint": "desktop-intervention-mcp",
+    "distributionName": "desktop-intervention",
+    "binaryEnvVar": "DESKTOP_INTERVENTION_MCP_BINARY",
+    "envKeys": ["DESKTOP_INTERVENTION_API_URL", "DESKTOP_INTERVENTION_TOKEN"],
+    "defaultEnvValues": {
+        "DESKTOP_INTERVENTION_API_URL": "http://127.0.0.1:8765"
+    },
+    "envWarnings": {
+        "DESKTOP_INTERVENTION_TOKEN": "DESKTOP_INTERVENTION_TOKEN must be set for API access."
+    }
+}

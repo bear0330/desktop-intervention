@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.env
+.env.*
+config.json
+tests/test-reports/
+CODE_PRINCIPLES.md
+TESTING.md
+
+*.spec
+api-token.txt

@@ -1,0 +1,73 @@
+import argparse
+import os
+import sys
+from importlib.metadata import version
+from pathlib import Path
+
+from mcp_install.Install import main as installMain
+
+from .Runtime import main as runtimeMain
+from .Installation import Installation
+from .MCP import main as mcpMain
+from .NegativeScreenConfig import NegativeScreenConfig
+from .Settings import APISettings
+
+
+class Entrypoint:
+    def __init__(self, installation):
+        self._installation = installation
+
+    def _runInstaller(self, arguments):
+        self._installation.prepareEnvironment()
+        os.environ["DESKTOP_INTERVENTION_MCP_BINARY"] = sys.executable
+
+        sys.argv = [sys.argv[0], "--app-config", str(self._installation.manifestPath), *arguments]
+        installMain()
+
+    def run(self, arguments):
+        parser = argparse.ArgumentParser(description="Desktop Intervention")
+        parser.add_argument("--version", action="version", version=version("desktop-intervention"))
+        commands = parser.add_subparsers(dest="command")
+        commands.add_parser("api", help="Run the local API and HTTP MCP endpoint")
+        commands.add_parser("mcp", help="Start the MCP stdio client")
+        initialize = commands.add_parser("initialize", help="Create local configuration and credentials")
+        initialize.add_argument("--negative-screen", dest="negativeScreen")
+        commands.add_parser("deinitialize", help="Restore external tool configuration")
+        commands.add_parser("install", add_help=False, help="Register MCP with AI clients")
+        commands.add_parser("uninstall", add_help=False, help="Remove MCP registration")
+
+        if arguments and arguments[0] in ("install", "uninstall"):
+            installerArguments = arguments[1:]
+            if arguments[0] == "uninstall":
+                installerArguments = ["--uninstall", *installerArguments]
+
+            self._runInstaller(installerArguments)
+            return
+
+        args = parser.parse_args(arguments)
+
+        if args.command == "initialize":
+            self._installation.initialize(args.negativeScreen)
+            self._installation.prepareEnvironment()
+            settings = APISettings.load()
+            if sys.platform == "win32":
+                NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).configure(
+                    settings.negativeScreenExecutable, settings.negativeScreenURL)
+            return
+
+        if args.command == "deinitialize":
+            if sys.platform == "win32":
+                NegativeScreenConfig(self._installation.directory, os.environ["APPDATA"]).restore(strict=False)
+            return
+
+        self._installation.prepareEnvironment()
+        sys.argv = [sys.argv[0]]
+        if args.command == "api":
+            runtimeMain(self._installation.directory / "stop.request")
+            return
+
+        mcpMain()
+
+
+def main():
+    Entrypoint(Installation(Path(sys.executable).resolve().parent)).run(sys.argv[1:])
