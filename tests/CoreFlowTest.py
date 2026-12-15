@@ -143,6 +143,8 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.aclose)
         await self._waitFor(self._ready)
         self.addAsyncCleanup(self.client.delete, DisplayResource.INTERVENTION)
+        if self.alertExecutable:
+            self.addAsyncCleanup(self.client.delete, "/api/v1/interventions")
 
     async def testAssistantInterventionCore(self):
         """An assistant discovers, applies, replaces and releases an effect through real MCP and HTTP."""

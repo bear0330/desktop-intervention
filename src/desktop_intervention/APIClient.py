@@ -1,6 +1,6 @@
 import httpx
 
-from .Contracts import DisplayResource
+from .Contracts import AlertKind, DisplayResource, InterventionResource
 
 
 class APIClient:
@@ -25,3 +25,20 @@ class APIClient:
 
     async def restore(self):
         return await self._request("DELETE", DisplayResource.INTERVENTION)
+
+    async def capabilities(self):
+        return await self._request("GET", InterventionResource.CAPABILITIES)
+
+    async def interventions(self):
+        return await self._request("GET", InterventionResource.INTERVENTIONS)
+
+    async def applyAlert(self, kind, options):
+        path = InterventionResource.ALERT.format(kind=AlertKind.fromName(kind).name.lower())
+        return await self._request("PUT", path, options.model_dump())
+
+    async def stopAlert(self, kind):
+        path = InterventionResource.ALERT.format(kind=AlertKind.fromName(kind).name.lower())
+        return await self._request("DELETE", path)
+
+    async def clear(self):
+        return await self._request("DELETE", InterventionResource.INTERVENTIONS)

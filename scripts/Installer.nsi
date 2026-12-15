@@ -16,7 +16,9 @@ ShowInstDetails show
 ShowUninstDetails show
 
 Var NegativeScreenPath
-Var PathControl
+Var NirCmdPath
+Var NegativeScreenControl
+Var NirCmdControl
 Var Dialog
 Var PreviousVersion
 
@@ -41,47 +43,64 @@ Function OpenToolsFolder
     ExecShell "open" "$INSTDIR\tools"
 FunctionEnd
 
-Function BrowseNegativeScreen
-    ${NSD_GetText} $PathControl $NegativeScreenPath
-    nsDialogs::SelectFileDialog open "$NegativeScreenPath" "Executables (*.exe)|*.exe"
+!macro BrowseTool NAME CONTROL
+Function Browse${NAME}
+    Pop $0
+    ${NSD_GetText} $${CONTROL} $1
+    nsDialogs::SelectFileDialog open "$1" "Executables (*.exe)|*.exe"
     Pop $0
     ${If} $0 != ""
     ${AndIf} $0 != "error"
-        ${NSD_SetText} $PathControl $0
+        ${NSD_SetText} $${CONTROL} $0
     ${EndIf}
 FunctionEnd
+!macroend
+
+!insertmacro BrowseTool NegativeScreen NegativeScreenControl
+!insertmacro BrowseTool NirCmd NirCmdControl
 
 Function BackendPage
-    IfFileExists "$INSTDIR\config.json" ExistingConfig
-    ${If} $NegativeScreenPath == ""
-        StrCpy $NegativeScreenPath "$INSTDIR\tools\NegativeScreen.exe"
-    ${EndIf}
-ExistingConfig:
     nsDialogs::Create 1018
     Pop $Dialog
     ${If} $Dialog == error
         Abort
     ${EndIf}
-    ${NSD_CreateLabel} 0 0 100% 40u "The default tools folder has been created. Put NegativeScreen.exe there, or browse to your existing copy. On upgrade, a blank path keeps your previous setting."
+    ${NSD_CreateLabel} 0 0 100% 24u "Setup downloads verified official tools automatically. Leave a path blank to reuse an installed tool or download it."
     Pop $0
-    ${NSD_CreateText} 0 45u 78% 13u "$NegativeScreenPath"
-    Pop $PathControl
-    ${NSD_CreateButton} 80% 45u 20% 13u "Browse..."
+    ${NSD_CreateLabel} 0 28u 100% 12u "NegativeScreen (optional existing executable)"
+    Pop $0
+    ${NSD_CreateText} 0 42u 78% 13u "$NegativeScreenPath"
+    Pop $NegativeScreenControl
+    ${NSD_CreateButton} 80% 42u 20% 13u "Browse..."
     Pop $0
     ${NSD_OnClick} $0 BrowseNegativeScreen
-    ${NSD_CreateButton} 0 68u 100% 15u "Open default tools folder"
+    ${NSD_CreateLabel} 0 62u 100% 12u "NirCmd (optional existing executable)"
+    Pop $0
+    ${NSD_CreateText} 0 76u 78% 13u "$NirCmdPath"
+    Pop $NirCmdControl
+    ${NSD_CreateButton} 80% 76u 20% 13u "Browse..."
+    Pop $0
+    ${NSD_OnClick} $0 BrowseNirCmd
+    ${NSD_CreateButton} 0 99u 100% 15u "Open tools folder"
     Pop $0
     ${NSD_OnClick} $0 OpenToolsFolder
     nsDialogs::Show
 FunctionEnd
 
-Function BackendPageLeave
-    ${NSD_GetText} $PathControl $NegativeScreenPath
-    ${If} $NegativeScreenPath != ""
-        IfFileExists "$NegativeScreenPath" +3
-        MessageBox MB_ICONEXCLAMATION "NegativeScreen.exe was not found. Put it in the default tools folder or browse to its actual location, then click Next again."
-        Abort
+!macro ValidateTool PATH
+    ${If} $${PATH} != ""
+        ${IfNot} ${FileExists} "$${PATH}"
+            MessageBox MB_ICONEXCLAMATION "Selected executable was not found:$\r$\n$${PATH}"
+            Abort
+        ${EndIf}
     ${EndIf}
+!macroend
+
+Function BackendPageLeave
+    ${NSD_GetText} $NegativeScreenControl $NegativeScreenPath
+    ${NSD_GetText} $NirCmdControl $NirCmdPath
+    !insertmacro ValidateTool NegativeScreenPath
+    !insertmacro ValidateTool NirCmdPath
 FunctionEnd
 
 Section "Desktop Intervention (required)" Main
@@ -112,20 +131,18 @@ ExtractRuntime:
         Abort
     ${EndIf}
 
-    ${If} $NegativeScreenPath == ""
-        nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" initialize'
-        Pop $0
-    ${Else}
-        nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" initialize --negative-screen "$NegativeScreenPath"'
-        Pop $0
-    ${EndIf}
+InitializeTools:
+    nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" initialize --negative-screen="$NegativeScreenPath" --nir-cmd="$NirCmdPath"'
+    Pop $0
     ${If} $0 != 0
-        MessageBox MB_ICONSTOP "Local configuration initialization failed."
+        MessageBox MB_RETRYCANCEL|MB_ICONSTOP "Tool download or local configuration failed. Review installation details. Retry or cancel and select trusted local copies." /SD IDCANCEL IDRETRY InitializeTools
         Abort
     ${EndIf}
 
     CreateDirectory "$SMPROGRAMS\Desktop Intervention"
     CreateShortCut "$SMPROGRAMS\Desktop Intervention\Edit configuration.lnk" "$WINDIR\notepad.exe" '"$INSTDIR\config.json"'
+    CreateShortCut "$SMPROGRAMS\Desktop Intervention\Pause all interventions.lnk" "$INSTDIR\desktop-intervention-background.exe" "pause"
+    CreateShortCut "$SMPROGRAMS\Desktop Intervention\Resume interventions.lnk" "$INSTDIR\desktop-intervention-background.exe" "resume"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "${REG_KEY}" "DisplayName" "${APP_NAME}"
     WriteRegStr HKCU "${REG_KEY}" "DisplayVersion" "${APP_VERSION}"

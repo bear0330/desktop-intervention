@@ -1,6 +1,6 @@
 from enum import IntEnum
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Effect(IntEnum):
@@ -46,6 +46,8 @@ class InterventionResource:
 
 
 class AlertRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     durationSeconds: int = Field(strict=True, ge=1, le=DisplayResource.MAX_DURATION_SECONDS)
     message: str = Field(default="", max_length=300)
     title: str = Field(default="Desktop Intervention", max_length=80)

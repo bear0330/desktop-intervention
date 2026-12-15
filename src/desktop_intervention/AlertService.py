@@ -3,7 +3,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from .Contracts import AlertKind
+from .Contracts import AlertKind, AlertRequest
 from .Process import ManagedProcess
 
 
@@ -13,7 +13,7 @@ class AlertError(RuntimeError):
 
 @dataclass
 class AlertLease:
-    options: object
+    options: AlertRequest
     deadline: float
     expiresAt: datetime
     nextAt: float
@@ -33,8 +33,7 @@ class AlertService:
         self._leases = {}
 
     def _launch(self, kind, options, deadline, now):
-        process = self._adapter.start(self._adapter.command(kind, options, deadline - now))
-        return process
+        return self._adapter.start(self._adapter.command(kind, options, deadline - now))
 
     async def stop(self, kind):
         lease = self._leases.get(kind)
@@ -42,10 +41,11 @@ class AlertService:
             return self.status()
 
         try:
-            if lease.promotion is not None:
-                await lease.promotion.stop()
-
-            await lease.process.stop()
+            try:
+                if lease.promotion is not None:
+                    await lease.promotion.stop()
+            finally:
+                await lease.process.stop()
         except OSError as error:
             self._logger.exception("Unable to stop owned alert process")
             raise AlertError("Alert restoration failed") from error
