@@ -111,7 +111,7 @@ MCP tools: listDisplayEffects, getDisplayStatus, setDisplayEffect, restoreDispla
 
 ## Windows installer build
 
-GitHub Actions builds the self-contained executable using PyInstaller and the setup wizard using NSIS. The build runs source scenario tests, installs the setup silently in an isolated directory, then tests both live HTTP transports and verifies automatic task removal. Only successful builds upload an installer artifact; published releases attach it after verification. On a Windows development machine with NSIS installed, run `python -m pip install . pyinstaller` and `python scripts/Build.py`.
+GitHub Actions builds the self-contained executable using PyInstaller and the setup wizard using NSIS. The build runs source scenario tests, installs the setup silently in an isolated directory, then tests both live HTTP transports and verifies automatic task removal. Only successful builds upload an installer artifact. A successful main-branch build automatically publishes a versioned GitHub Release with the tested installer; bump the package version for each new release. On a Windows development machine with NSIS installed, run `python -m pip install . pyinstaller` and `python scripts/Build.py`.
 
 ## Verification
 

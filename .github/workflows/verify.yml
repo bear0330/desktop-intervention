@@ -12,6 +12,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Select Git object format
+        shell: bash
+        env:
+          EXPECTED_REVISION: ${{ github.sha }}
+        run: |
+          case "${#EXPECTED_REVISION}" in
+            40) echo "GIT_DEFAULT_HASH=sha1" >> "$GITHUB_ENV" ;;
+            64) echo "GIT_DEFAULT_HASH=sha256" >> "$GITHUB_ENV" ;;
+            *) echo "::error::Unsupported Git object ID"; exit 1 ;;
+          esac
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
