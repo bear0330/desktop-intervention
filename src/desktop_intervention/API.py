@@ -2,16 +2,21 @@ import asyncio
 import hmac
 import logging
 from contextlib import asynccontextmanager
+from importlib.metadata import version
 
 import httpx
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .Contracts import DisplayResource, Effect
+from .AlertService import AlertError, AlertService
+from .Contracts import AlertKind, AlertRequest, DisplayResource, Effect, InterventionResource
 from .DisplayService import DisplayService, RestorePendingError
+from .InterventionService import InterventionPausedError, InterventionService
 from .NegativeScreen import DisplayError, NegativeScreen
+from .NirCmd import NirCmd
 from .NegativeScreenLifecycle import NegativeScreenLifecycle
 from .Process import ManagedProcess
 from .Settings import APISettings
@@ -30,15 +35,27 @@ class DesktopAPI:
         self._client = httpx.AsyncClient(base_url=settings.negativeScreenURL, timeout=3, trust_env=False)
         display = NegativeScreen(self._client)
         self._lifecycle = NegativeScreenLifecycle(ManagedProcess(settings.negativeScreenExecutable), display)
-        self._service = DisplayService(display)
+        self._display = DisplayService(display)
+        self._nirCmd = NirCmd(settings.nirCmdExecutable)
+        self._service = InterventionService(self._display, AlertService(self._nirCmd), settings.pausePath)
 
-        self.app = FastAPI(title="Desktop Intervention", version="0.1.0", lifespan=self._lifespan,
+        self.app = FastAPI(title="Desktop Intervention", version=version("desktop-intervention"), lifespan=self._lifespan,
                            dependencies=[Depends(self._authenticate)])
 
         self.app.add_api_route(DisplayResource.EFFECTS, self.effects, methods=["GET"])
         self.app.add_api_route(DisplayResource.INTERVENTION, self.status, methods=["GET"])
         self.app.add_api_route(DisplayResource.INTERVENTION, self.apply, methods=["PUT"])
         self.app.add_api_route(DisplayResource.INTERVENTION, self.restore, methods=["DELETE"])
+        self.app.add_api_route(InterventionResource.CAPABILITIES, self.capabilities, methods=["GET"])
+        self.app.add_api_route(InterventionResource.INTERVENTIONS, self.interventions, methods=["GET"])
+        self.app.add_api_route(InterventionResource.INTERVENTIONS, self.clear, methods=["DELETE"])
+        self.app.add_api_route(InterventionResource.ALERT, self.applyAlert, methods=["PUT"])
+        self.app.add_api_route(InterventionResource.ALERT, self.stopAlert, methods=["DELETE"])
+
+        for error in (DisplayError, AlertError):
+            self.app.add_exception_handler(error, self._backendFailure)
+        for error in (RestorePendingError, InterventionPausedError):
+            self.app.add_exception_handler(error, self._conflict)
 
     async def _authenticate(self, credentials: HTTPAuthorizationCredentials | None = Depends(HTTPBearer(auto_error=False))):
         if credentials is None or not hmac.compare_digest(credentials.credentials.encode(), self._settings.token.encode()):
@@ -49,23 +66,42 @@ class DesktopAPI:
         try:
             await self._lifecycle.start()
             stopping = asyncio.Event()
-            monitor = asyncio.create_task(self._service.monitor(stopping))
+            monitors = [asyncio.create_task(service.monitor(stopping)) for service in (self._display, self._service)]
             try:
                 yield
             finally:
                 stopping.set()
-                await monitor
-                await self._service.close()
-                await self._lifecycle.close()
+                try:
+                    await asyncio.gather(*monitors)
+                finally:
+                    try:
+                        await self._service.close()
+                    finally:
+                        await self._lifecycle.close()
         finally:
             await self._client.aclose()
+
+    async def _backendFailure(self, request, error):
+        self._logger.error("Desktop backend request failed", exc_info=error)
+        return JSONResponse({"detail": str(error)}, status_code=502)
+
+    async def _conflict(self, request, error):
+        self._logger.info("Intervention refused: %s", error)
+        return JSONResponse({"detail": str(error)}, status_code=409)
+
+    def _alertKind(self, kind):
+        try:
+            return AlertKind.fromName(kind)
+        except ValueError as error:
+            self._logger.info("Rejected unknown alert kind")
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     async def effects(self):
         return {"effects": [effect.name.lower() for effect in Effect],
                 "maxDurationSeconds": DisplayResource.MAX_DURATION_SECONDS}
 
     async def status(self):
-        return await self._service.status()
+        return await self._service.displayStatus()
 
     async def apply(self, request: DisplayRequest):
         try:
@@ -74,21 +110,34 @@ class DesktopAPI:
             self._logger.info("Rejected unknown display effect")
             raise HTTPException(status_code=422, detail=str(error)) from error
 
-        try:
-            return await self._service.apply(effect, request.durationSeconds)
-        except RestorePendingError as error:
-            self._logger.warning("Apply refused while restoration is pending")
-            raise HTTPException(status_code=409, detail=str(error)) from error
-        except DisplayError as error:
-            self._logger.exception("Display apply request failed")
-            raise HTTPException(status_code=502, detail=str(error)) from error
+        return await self._service.applyDisplay(effect, request.durationSeconds)
 
     async def restore(self):
+        return await self._service.restoreDisplay()
+
+    async def capabilities(self):
+        return {**await self.effects(),
+                "alertKinds": [kind.name.lower() for kind in AlertKind] if self._nirCmd.available else [],
+                "alertOptions": AlertRequest.model_json_schema(),
+                "minRepeatIntervalSeconds": InterventionResource.MIN_REPEAT_SECONDS,
+                "paused": self._service.paused}
+
+    async def interventions(self):
+        return await self._service.status()
+
+    async def applyAlert(self, kind: str, options: AlertRequest):
+        alertKind = self._alertKind(kind)
         try:
-            return await self._service.restore()
-        except DisplayError as error:
-            self._logger.exception("Display restore request failed")
-            raise HTTPException(status_code=502, detail=str(error)) from error
+            return await self._service.applyAlert(alertKind, options)
+        except ValueError as error:
+            self._logger.info("Rejected invalid alert options")
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    async def stopAlert(self, kind: str):
+        return await self._service.stopAlert(self._alertKind(kind))
+
+    async def clear(self):
+        return await self._service.clear()
 
 
 def createApp():

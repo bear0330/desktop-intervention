@@ -13,13 +13,16 @@ class BackgroundLauncher:
     def __init__(self, directory):
         self._directory = directory
 
-    def run(self):
+    def run(self, arguments):
         previousStreams = sys.stdin, sys.stdout, sys.stderr
         with open(os.devnull, "r", encoding="utf-8") as inputStream, \
                 (self._directory / "runtime.log").open("a", encoding="utf-8", buffering=1) as log:
             sys.stdin, sys.stdout, sys.stderr = inputStream, log, log
             try:
-                Entrypoint(Installation(self._directory)).run(["api"])
+                if arguments not in (["api"], ["pause"], ["resume"]):
+                    raise ValueError("Unsupported background command")
+
+                Entrypoint(Installation(self._directory)).run(arguments)
             except Exception:
                 traceback.print_exc(file=log)
                 return 1

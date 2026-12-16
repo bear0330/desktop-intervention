@@ -1,134 +1,108 @@
 # Desktop Intervention
 
-A lightweight, user-authorized local desktop intervention toolkit. An assistant decides when to intervene; this project only executes bounded actions. It has no dependency on Compass Daily OS or any goal/strategy system.
+Desktop Intervention is a user-authorized Windows background service that exposes small, bounded desktop interruption capabilities to an AI assistant or another trusted local client. The caller supplies the message, chooses the capabilities, and decides when to use or release them. The service owns execution, expiry and restoration. It has no task, goal, scheduling or strategy data.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Assistant -->|MCP stdio| MCP[Independent MCP client]
-    Assistant -->|HTTP| API[Local HTTP API]
+    Assistant -->|Authenticated HTTP or MCP| API[Local HTTP API]
+    Assistant -->|stdio MCP| MCP[Independent MCP client]
     MCP -->|HTTP| API
-    API --> Service[Display service]
-    Service --> NegativeScreen[NegativeScreen HTTP API]
-    NegativeScreen --> Desktop[Windows desktop]
+    API --> Service[Intervention lifecycle]
+    Service --> Display[NegativeScreen adapter]
+    Service --> Alert[NirCmd adapter]
+    Display --> Desktop[Windows desktop]
+    Alert --> Desktop
+    User[Local user] -->|Pause or resume| Service
 ```
 
-The API is the sole owner of effect leases, authentication, restoration and local executable lifecycle. MCP is an HTTP client; it does not import the API or desktop backend. NegativeScreen is an externally installed program, not bundled. Other free or paid adapters can be added when needed; FocusMe and Cold Turkey are not integrated.
+HTTP is the single execution boundary. The hosted HTTP MCP endpoint and the optional stdio MCP client use the same API. NegativeScreen handles color effects; NirCmd handles audible and visible alerts. Each adapter controls its own external processes or effects. The assistant can combine capabilities independently.
 
-## Windows installation (recommended)
+## Install on Windows
 
-Download `desktop-intervention-setup.exe` from a successful [Windows Installer workflow](https://github.com/bear0330/desktop-intervention/actions/workflows/windows-installer.yml) or a published release. Setup installs the runtime per user, creates credentials, registers an interactive Windows logon task and starts the API and authenticated HTTP MCP endpoint together. No separate start step. No AI client is automatically registered; the personal assistant connects to the authenticated HTTP MCP endpoint. Windows Services use Session 0; the per-user scheduled task intentionally runs in the interactive desktop session without elevation. It is visible in Task Scheduler and has no restart-on-failure policy. The task runs the API and HTTP MCP directly in a windowless Windows GUI-subsystem executable with output redirected to runtime.log; no console subprocess is launched. Both the background and console executables share one packaged runtime. Setup and removal invoke their helpers without opening console windows. The separate console-capable executable remains available for explicit CLI or stdio MCP usage.
+Download `desktop-intervention-setup.exe` from [GitHub Releases](https://github.com/bear0330/desktop-intervention/releases) or a successful [Windows Installer workflow](https://github.com/bear0330/desktop-intervention/actions/workflows/windows-installer.yml). Setup is per-user and unsigned. It automatically provisions the verified official [NegativeScreen](https://github.com/mlaily/NegativeScreen/releases) and [NirCmd](https://www.nirsoft.net/utils/nircmd.html) packages in `tools/` when their default executables are missing. Versions and archive SHA-256 digests are maintained in [ToolCatalog.py](src/desktop_intervention/ToolCatalog.py); the original distributions, including their documentation and license files, are retained in `tools/distributions/`.
 
-The default executable is `%LOCALAPPDATA%/Programs/desktop-intervention/tools/NegativeScreen.exe`. Setup creates the default tools folder before showing the wizard. Use Open default tools folder on the executable selection page, copy NegativeScreen.exe into it, then click Next; or browse to an existing executable. No manual directory creation is required. The configuration and token are preserved across upgrades. Only the configuration shortcut remains in the Start menu. Uninstall requests orderly shutdown, removes the logon task and MCP registration, then removes application files and the local token. External tools and config.json are retained. Runtime logs are available in the installation directory. Setup creates or adjusts NegativeScreen's per-user configuration, enables its local API, disables automatic color effects, preserves the original file and restores it on uninstall if it has not changed. If it has been edited after setup, uninstall preserves the edited file and the original backup instead. If NegativeScreen is already running with its API disabled, exit that instance once and rerun setup; setup does not forcibly terminate externally started processes. The installer is not code-signed.
+The optional tool paths in the wizard select an existing executable. Leave them blank for automatic provisioning or to retain the configured paths on upgrade. A failed download or hash check is reported in setup details; retry or select trusted local copies. Setup starts the API and authenticated HTTP MCP as an interactive user logon task, running directly in a windowless Windows executable. The user can find the task in Task Scheduler.
 
-The packaged runtime exposes REST on http://127.0.0.1:8765/api/v1 and authenticated Streamable HTTP MCP on http://127.0.0.1:8765/mcp/ (both use the same local token). The optional stdio MCP client remains an independent HTTP client; only explicitly selected clients launch it on demand. Remote access is not enabled by setup.
+The default location is `%LOCALAPPDATA%/Programs/desktop-intervention`. Upgrades stop the old task and replace the application-owned `_internal` runtime; config.json, token, tools and logs are preserved. The installer adjusts NegativeScreen's per-user configuration and retains a backup. Uninstall restores the original configuration if the installed copy remains unchanged, removes the task, service, local token and this application's MCP entries, and retains the external tools and user configuration. A separately running NegativeScreen with its API disabled must be exited before setup so the configured instance can start.
 
-## Windows development setup (source checkout)
+Setup leaves AI client configurations alone. Clients explicitly selected by the user may register the stdio MCP via [mcp-install](https://github.com/nuwainfo/mcp-install); legacy automatic entries are cleaned up once during upgrade.
 
-1. Download and run [NegativeScreen](https://github.com/mlaily/NegativeScreen). In its tray menu select Edit Configuration, set the following values, save, then exit NegativeScreen (Win+Alt+H). This is a one-time setup. Run the intervention API in your logged-in desktop session.
+## Use the service
 
-   ```ini
-   ActiveOnStartup=false
-   EnableApi=true
-   ApiListeningUri=http://localhost:8990/
-   ```
+The local API documentation is at http://127.0.0.1:8765/docs. The Streamable HTTP MCP endpoint is http://127.0.0.1:8765/mcp/. Streamable HTTP is MCP's HTTP transport. Send `Authorization: Bearer <token>`, using the secret stored in `api-token.txt` in the install directory. A remote assistant can use an authenticated HTTPS tunnel to Desktop Intervention only. A tunnel is a protected network connection to the local service; it is configured separately. Keep the local NegativeScreen endpoint private.
 
-   Keep the NegativeScreen port local. The intervention API will start NegativeScreen and wait for the version endpoint; do not start it manually again.
+The MCP tool `listCapabilities` describes available effects, alert kinds and their input schema. The service returns managed intervention lifetimes and process state, not actual visual or audio telemetry.
 
-2. Clone this repository and install the package in a Python 3.11+ virtual environment.
+| MCP tool | Purpose |
+| --- | --- |
+| `listCapabilities` | Discover installed capabilities and bounds |
+| `listDisplayEffects`, `getDisplayStatus` | Discover color modes and inspect the color lease |
+| `setDisplayEffect`, `restoreDisplay` | Apply or restore a bounded color effect |
+| `setAlert(kind, options)` | Apply or replace a beep, speech, notification or dialog |
+| `stopAlert(kind)` | Stop one alert kind |
+| `getInterventionStatus` | Inspect all managed interventions and local pause state |
+| `clearAllInterventions` | Release all managed effects and alerts |
 
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   python -m pip install -e .
-   ```
+The API routes and exact field constraints are maintained by the generated OpenAPI schema and [Contracts.py](src/desktop_intervention/Contracts.py). Display effects include grayscale, inversion and red. An alert has a duration; a repeat interval of zero means one launch. Each kind has its own lease, a time-limited record of the requested intervention. A new request of the same kind replaces the old one. A positive repeat interval schedules another launch when the previous process has exited, until the duration ends.
 
-3. Copy config.example.json to config.json and set the actual executable paths. For example:
-
-   ```json
-   {
-       "negative_screen_executable": "D:/Utilities/NegativeScreen/NegativeScreen.exe",
-       "nircmd_executable": "D:/Utilities/NirCmd/nircmd.exe"
-   }
-   ```
-
-   Relative paths are resolved from the configuration file directory. Defaults are tools/NegativeScreen.exe and tools/nircmd.exe. NirCmd's path is reserved for its future adapter; it is not started or required in this release. The API never accepts executable paths or commands from remote callers.
-
-4. Set a private random API token and start the local API. Retain the token securely for the MCP process; do not commit it.
-
-   ```powershell
-   $env:DESKTOP_INTERVENTION_TOKEN = python -c "import secrets; print(secrets.token_hex(32))"
-   desktop-intervention-api
-   ```
-
-   The API listens on 127.0.0.1:8765. Optional config.json keys: api_port (8765), negative_screen_url ("http://localhost:8990/"), negative_screen_executable and nircmd_executable. DESKTOP_INTERVENTION_CONFIG can select a different JSON file.
-
-5. In a separate PowerShell session, set DESKTOP_INTERVENTION_TOKEN to the same secret and invoke the API:
-
-   ```powershell
-   $headers = @{ Authorization = "Bearer $env:DESKTOP_INTERVENTION_TOKEN" }
-   $url = "http://127.0.0.1:8765/api/v1/display/intervention"
-   Invoke-RestMethod -Method Put -Uri $url -Headers $headers -ContentType "application/json" -Body '{"mode":"grayscale","durationSeconds":15}'
-   Invoke-RestMethod -Method Get -Uri $url -Headers $headers
-   Invoke-RestMethod -Method Delete -Uri $url -Headers $headers
-   ```
-
-## API
-
-All resource operations require the bearer token. The API is documented at http://127.0.0.1:8765/docs.
-
-| Method | Resource | Purpose |
+| Alert kind | External command | Options used |
 | --- | --- | --- |
-| GET | /api/v1/display/effects | Supported modes and maximum duration |
-| GET | /api/v1/display/intervention | Managed mode, expiry, pending restoration |
-| PUT | /api/v1/display/intervention | Apply or replace a bounded color effect |
-| DELETE | /api/v1/display/intervention | Disable the effect |
+| beep | [beep](https://nircmd.nirsoft.net/beep.html) | frequencyHz, toneMilliseconds, repeatIntervalSeconds, durationSeconds |
+| speech | [speak](https://nircmd.nirsoft.net/speak.html) | message, rate, volume, repeatIntervalSeconds, durationSeconds |
+| notification | [trayballoon](https://nircmd.nirsoft.net/trayballoon.html) | title, message, durationSeconds, repeatIntervalSeconds |
+| dialog | [infobox](https://nircmd.nirsoft.net/infobox.html), [win settopmost](https://nircmd.nirsoft.net/win.html) | title, message, durationSeconds, repeatIntervalSeconds |
 
-Built-in modes: grayscale, inversion, red. Duration: 1–900 seconds. A lease is an API-requested effect, not live desktop telemetry; NegativeScreen has no state-query endpoint. Only one local API process should control NegativeScreen. Expiry, manual release and graceful API shutdown disable the effect. Rejected commands return errors even when NegativeScreen responds with HTTP 200. Failed restoration is reported and retried up to three attempts; explicit DELETE may retry again.
+The dialog adapter requests topmost for the window owned by its own process. Speech uses the Windows speech engine and its available voices; notification visibility depends on Windows notification settings. Text fields accept printable plain text, including Chinese; NirCmd's quote and variable expansion syntax is rejected. A notification already stored in the Windows notification center may remain after the owned process stops.
 
-**Local override:** NegativeScreen's default Win+Alt+N toggles its effect; Win+Alt+H exits it immediately. Exit stops the backend; the API does not automatically relaunch it during the same API session. Stop the API or revoke its token to prevent new commands. A forced API termination, system crash, or unavailable NegativeScreen can prevent automatic restoration; no independent watchdog is shipped in this version. Do not use this tool when a normal display is required for safety or accessibility. It does not block input or lock applications.
+Example MCP argument object for `setAlert`:
 
-## Executable lifecycle
-
-At API startup, an existing responsive NegativeScreen endpoint is reused without taking ownership. Otherwise the configured executable is launched without a shell, using its directory as the working directory; the API waits up to 15 seconds for the version endpoint and disables any initial effect. Missing executables, unexpected endpoints and startup failures stop API startup with an error. On orderly shutdown, the API restores its effect, then disables and terminates only the NegativeScreen process it launched. An already running instance is left running. If restoration fails, the owned process is left available for the native exit shortcut rather than forcibly terminated with an uncertain screen state. NegativeScreen has no exit API; managed termination is not a graceful application-specific exit. No automatic relaunch after user exit is performed. The installer configures ActiveOnStartup=false before the first managed launch; source checkouts require manual configuration.
-
-## MCP
-
-Run `desktop-intervention-mcp` with DESKTOP_INTERVENTION_TOKEN and optionally DESKTOP_INTERVENTION_API_URL (default http://127.0.0.1:8765). It uses stdio and calls the API over HTTP. The API must already be running; it manages NegativeScreen.
-
-Register with the existing [mcp-install](https://github.com/nuwainfo/mcp-install) package, from this repository root:
-
-```powershell
-$env:DESKTOP_INTERVENTION_MCP_BINARY = (Get-Command desktop-intervention-mcp).Source
-desktop-intervention-install --app-config install.config.json --target claude-desktop --print
-desktop-intervention-install --app-config install.config.json --target codex
+```json
+{
+    "kind": "speech",
+    "options": {
+        "message": "Please review your current activity.",
+        "durationSeconds": 30,
+        "repeatIntervalSeconds": 10
+    }
+}
 ```
 
-Select the actual assistant target only if it needs stdio. For an installed Windows package, run `desktop-intervention.exe install --target claude-desktop` with the desired supported target; `--target` must be explicit. The binary environment variable registers the installed virtual environment executable directly; keep that environment available. Without it, mcp-install uses uvx and requires an available distribution or explicit --from source. Review the generated command before installation. The installer may store the forwarded token in the assistant configuration; protect that file.
+### Suggested combinations
 
-MCP tools: listDisplayEffects, getDisplayStatus, setDisplayEffect, restoreDisplay. For remote assistants, use an authenticated HTTPS tunnel to the intervention API only, never to NegativeScreen itself. Keep the bearer token and add tunnel-side access controls. Tunnel deployment is not included in v0.1.
+The caller chooses an appropriate level and supplies the text. These are examples of independent capabilities, not an automatic escalation policy.
 
-## Windows installer build
+| Intensity | Example |
+| --- | --- |
+| Light | One notification |
+| Noticeable | A short speech message |
+| Strong | A temporary color effect plus speech |
+| Very noticeable | A dialog plus a color effect |
+| Repeated | Bounded dialog and periodic sound or speech |
 
-GitHub Actions builds the self-contained executable using PyInstaller and the setup wizard using NSIS. The build runs source scenario tests, installs the setup silently in an isolated directory, then tests both live HTTP transports and verifies automatic task removal. Only successful builds upload an installer artifact. A successful main-branch build automatically publishes a versioned GitHub Release with the tested installer; bump the package version for each new release. On a Windows development machine with NSIS installed, run `python -m pip install . pyinstaller` and `python scripts/Build.py`.
+Use a proportionate duration, keep emergency work accessible, and release interventions when no longer needed. Full-screen overlays and arbitrary application window manipulation are outside the initial capability set.
 
-## Verification
+## Local override and safety
+
+Start menu → Desktop Intervention → **Pause all interventions** clears managed actions and prevents new ones until **Resume interventions** is selected locally. Pause state is preserved in the installation directory. The caller can release all managed actions but only the local user can resume. NegativeScreen's native Win+Alt+N toggles its effect, and Win+Alt+H exits it. Its local exit is respected until the service restarts.
+
+The service accepts only validated operations. It launches a configured executable with fixed argument structures; remote callers cannot supply executable paths, arbitrary NirCmd commands or process IDs. It owns and stops only its own alert processes. Use the tool only where temporary audio or visual interruption is appropriate. A forced service termination or system crash may prevent automatic cleanup; an independent watchdog is not shipped. The local user can stop the scheduled task or revoke the connection credential if needed.
+
+## Development and verification
+
+Install Python 3.11+ and dependencies with `python -m pip install -e .`. Set `DESKTOP_INTERVENTION_TOKEN` to a private random token, copy config.example.json to config.json and set the desired executable paths. For a source checkout, configure NegativeScreen with ActiveOnStartup=false, EnableApi=true and ApiListeningUri=http://localhost:8990/; exit the old instance before starting `desktop-intervention-api`. The API starts NegativeScreen when needed and reuses an already responsive instance. On orderly shutdown it releases managed effects and terminates only the NegativeScreen instance it started. The adapter settles asynchronous SET/ENABLE commands before reasserting the effect; HTTP acknowledgement is not visual confirmation.
+
+For stdio, run `desktop-intervention-mcp` with DESKTOP_INTERVENTION_TOKEN and optional DESKTOP_INTERVENTION_API_URL. To explicitly register an installed client, use `desktop-intervention.exe install --target claude-desktop` with the actual desired target. The standalone client only calls the HTTP API.
+
+Run the full scenario suite:
 
 ```bash
 python -m unittest discover -s tests -p "*Test.py" -v
 ```
 
-Core tests use the real MCP stdio client, live local HTTP service and an isolated HTTP substitute for the external Windows program. To exercise a real dedicated NegativeScreen instance, explicitly set DESKTOP_INTERVENTION_TEST_NEGATIVESCREEN_URL=http://localhost:8990/ before the run; this visibly changes the screen. Verify grayscale, inversion, expiry, manual restore and native exit on Windows before relying on it remotely. No production credentials are used.
+The tests use a real MCP client and live HTTP server, isolated external process substitutes, and verified package downloads during Windows installer CI. The real NegativeScreen endpoint can be selected via DESKTOP_INTERVENTION_TEST_NEGATIVESCREEN_URL for an explicitly authorized desktop test. DESKTOP_INTERVENTION_TEST_NIRCMD selects a dedicated executable substitute that records its invocation. Verify physical color, audio, notification, dialog topmost, expiry and local pause on Windows before relying on remote interventions. Logs are available in runtime.log and mcp-registration.log.
 
-The original engineering standards are supplied privately by the owner; see AGENTS.md.
+To build the Windows installer, install NSIS and PyInstaller and run `python scripts/Build.py`. GitHub Actions verifies the exact installed version, clean setup, upgrade, task and MCP lifecycle, and uploads an installer only after successful tests. A successful main build publishes the versioned release.
 
-### MCP client registration diagnostics
-
-Setup starts the authenticated REST and HTTP MCP runtime without registering AI clients. Upgrade from v0.1.0–v0.1.2 removes the previous automatic registrations once; a retained legacy registration log also allows cleanup after an older uninstall. Subsequent upgrades preserve manually selected clients. Registration and removal use mcp-install 0.3.1. Uninstall attempts removal independently for all supported clients, affecting only the desktop-intervention server entry; individual failures are recorded in `mcp-registration.log` (API token redacted), retained for manual cleanup. The legacy cleanup is recorded as attempted even if individual removals fail; repeat `unregister-clients` manually if necessary. No extra setup choices are required.
-
-### NegativeScreen effect switching
-
-NegativeScreen acknowledges SET and ENABLE before its renderer finishes switching. The adapter allows a short settling interval and reasserts the requested effect once after enabling, within the same bounded API request. The caller does not need to repeat the request. The managed lease still begins at the original request, and the API reports command acceptance, not independently verified screen colors. This mitigates the reported stale first effect; real desktop verification remains necessary.
-
-Upgrades stop the previous background task and replace the bundled `_internal` runtime rather than overlaying package metadata. The installer preserves user configuration, token, tools and logs outside that directory. CI checks the exact reported executable version before and after upgrading, including stale older distribution metadata. The setup wizard shows its version in the title.
+The original engineering standards are provided privately by the owner; see [AGENTS.md](AGENTS.md).
