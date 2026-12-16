@@ -38,7 +38,9 @@ class InterventionResource:
     INTERVENTIONS = "/api/v1/interventions"
     ALERTS = "/api/v1/alerts"
     ALERT = ALERTS + "/{kind}"
+    OVERLAY = "/api/v1/overlay"
     MIN_REPEAT_SECONDS = 5
+    MAX_OVERLAY_SECONDS = 60
 
 
 class AlertRequest(BaseModel):
@@ -68,3 +70,40 @@ class AlertRequest(BaseModel):
             raise ValueError("Repeat interval must be zero or at least five seconds")
 
         return value
+
+
+class OverlayKind(NamedKind):
+    OVERLAY = 5
+
+
+class OverlayMode(NamedKind):
+    BANNER = 1
+    CENTER = 2
+    FULLSCREEN = 3
+
+
+class OverlayRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(min_length=1, max_length=240)
+    mode: str = "fullscreen"
+    durationSeconds: int = Field(strict=True, ge=1, le=InterventionResource.MAX_OVERLAY_SECONDS)
+    opacity: float = Field(default=0.85, ge=0.2, le=1.0, strict=True)
+    backgroundColor: str = Field(default="#181818", pattern=r"^#[0-9A-Fa-f]{6}$")
+    textColor: str = Field(default="#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    fontSize: int = Field(default=28, strict=True, ge=12, le=64)
+    monitor: int | None = Field(default=None, strict=True, ge=0, le=32)
+    clickThrough: bool = Field(default=True, strict=True)
+
+    @field_validator("message")
+    @classmethod
+    def validateMessage(cls, value):
+        if not value.strip() or any(not char.isprintable() for char in value):
+            raise ValueError("Overlay message must be nonempty printable text")
+
+        return value
+
+    @field_validator("mode")
+    @classmethod
+    def validateMode(cls, value):
+        return OverlayMode.fromName(value).name.lower()

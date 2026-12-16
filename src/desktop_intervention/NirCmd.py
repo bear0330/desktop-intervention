@@ -1,9 +1,11 @@
 from .Contracts import AlertKind
-from .Process import ManagedProcess
+from .ProcessAdapter import ProcessAdapter
 
 
-class NirCmd:
+class NirCmd(ProcessAdapter):
     """Translate typed alert options into fixed local NirCmd commands."""
+
+    _PROMOTION_DELAY_SECONDS = 0.5
 
     @staticmethod
     def command(kind, options, remainingSeconds):
@@ -20,17 +22,8 @@ class NirCmd:
 
         raise ValueError("Unsupported alert kind")
 
-    def __init__(self, executable):
-        self._executable = executable
-
-    @property
-    def available(self):
-        return self._executable.is_file()
-
-    def start(self, arguments):
-        process = ManagedProcess(self._executable)
-        process.start(arguments)
-        return process
+    def promotionDelay(self, kind):
+        return self._PROMOTION_DELAY_SECONDS if kind == AlertKind.DIALOG else None
 
     def promote(self, process):
         if not process.running:

@@ -32,6 +32,8 @@ class InstalledRuntimeTest(unittest.IsolatedAsyncioTestCase):
                     logPath = os.environ.get("DESKTOP_INTERVENTION_TEST_INSTALLED_ALERT_LOG")
                     if logPath:
                         await self._verifyInstalledAlerts(session, Path(logPath))
+                    if os.environ.get("DESKTOP_INTERVENTION_TEST_INSTALLED_OVERLAY"):
+                        await self._verifyInstalledOverlay(session, url, headers)
                 finally:
                     restored = await session.call_tool("restoreDisplay", {})
                     self.assertFalse(restored.isError, "HTTP MCP must restore the display")
@@ -56,3 +58,23 @@ class InstalledRuntimeTest(unittest.IsolatedAsyncioTestCase):
         finally:
             cleared = await session.call_tool("clearAllInterventions", {})
             self.assertFalse(cleared.isError, "Installed MCP must clear the display and alert")
+
+    async def _verifyInstalledOverlay(self, session, url, headers):
+        shown = await session.call_tool("showOverlay", {"options": {
+            "message": "Installed overlay test", "mode": "banner", "durationSeconds": 10}})
+        self.assertFalse(shown.isError, "Packaged MCP must launch the packaged overlay script")
+
+        try:
+            async with httpx.AsyncClient(base_url=url, headers=headers, trust_env=False) as client:
+                # Allow the interpreter to parse and create its GUI; failed scripts exit before this window.
+                deadline = asyncio.get_running_loop().time() + 2
+                while asyncio.get_running_loop().time() < deadline:
+                    response = await client.get("/api/v1/interventions")
+                    response.raise_for_status()
+                    overlay = response.json()["overlay"]
+                    self.assertIsNotNone(overlay, "The packaged script must remain alive")
+                    self.assertTrue(overlay["running"], "The overlay interpreter must be running")
+                    await asyncio.sleep(0.1)
+        finally:
+            hidden = await session.call_tool("hideOverlay", {})
+            self.assertFalse(hidden.isError, "The installed assistant must be able to release its overlay")

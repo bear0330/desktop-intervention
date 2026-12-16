@@ -17,8 +17,10 @@ ShowUninstDetails show
 
 Var NegativeScreenPath
 Var NirCmdPath
+Var AutoHotkeyPath
 Var NegativeScreenControl
 Var NirCmdControl
+Var AutoHotkeyControl
 Var Dialog
 Var PreviousVersion
 
@@ -58,6 +60,7 @@ FunctionEnd
 
 !insertmacro BrowseTool NegativeScreen NegativeScreenControl
 !insertmacro BrowseTool NirCmd NirCmdControl
+!insertmacro BrowseTool AutoHotkey AutoHotkeyControl
 
 Function BackendPage
     nsDialogs::Create 1018
@@ -81,7 +84,14 @@ Function BackendPage
     ${NSD_CreateButton} 80% 76u 20% 13u "Browse..."
     Pop $0
     ${NSD_OnClick} $0 BrowseNirCmd
-    ${NSD_CreateButton} 0 99u 100% 15u "Open tools folder"
+    ${NSD_CreateLabel} 0 96u 100% 12u "AutoHotkey v2 (optional portable interpreter)"
+    Pop $0
+    ${NSD_CreateText} 0 110u 78% 13u "$AutoHotkeyPath"
+    Pop $AutoHotkeyControl
+    ${NSD_CreateButton} 80% 110u 20% 13u "Browse..."
+    Pop $0
+    ${NSD_OnClick} $0 BrowseAutoHotkey
+    ${NSD_CreateButton} 0 133u 100% 15u "Open tools folder"
     Pop $0
     ${NSD_OnClick} $0 OpenToolsFolder
     nsDialogs::Show
@@ -99,8 +109,10 @@ FunctionEnd
 Function BackendPageLeave
     ${NSD_GetText} $NegativeScreenControl $NegativeScreenPath
     ${NSD_GetText} $NirCmdControl $NirCmdPath
+    ${NSD_GetText} $AutoHotkeyControl $AutoHotkeyPath
     !insertmacro ValidateTool NegativeScreenPath
     !insertmacro ValidateTool NirCmdPath
+    !insertmacro ValidateTool AutoHotkeyPath
 FunctionEnd
 
 Section "Desktop Intervention (required)" Main
@@ -132,7 +144,7 @@ ExtractRuntime:
     ${EndIf}
 
 InitializeTools:
-    nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" initialize --negative-screen="$NegativeScreenPath" --nir-cmd="$NirCmdPath"'
+    nsExec::ExecToLog '"$INSTDIR\desktop-intervention.exe" initialize --negative-screen="$NegativeScreenPath" --nir-cmd="$NirCmdPath" --auto-hotkey="$AutoHotkeyPath"'
     Pop $0
     ${If} $0 != 0
         MessageBox MB_RETRYCANCEL|MB_ICONSTOP "Tool download or local configuration failed. Review installation details. Retry or cancel and select trusted local copies." /SD IDCANCEL IDRETRY InitializeTools

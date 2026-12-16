@@ -15,7 +15,8 @@ class APISettings:
     negativeScreenURL: str
     negativeScreenExecutable: Path
     nirCmdExecutable: Path
-    pausePath: Path | None = None
+    autoHotkeyExecutable: Path
+    pausePath: Path
 
     @classmethod
     def load(cls):
@@ -34,8 +35,10 @@ class APISettings:
 
         negativeScreenExecutable = ToolCatalog.NEGATIVE_SCREEN.resolve(path.parent, data)
         nirCmdExecutable = ToolCatalog.NIR_CMD.resolve(path.parent, data)
+        autoHotkeyExecutable = ToolCatalog.AUTO_HOTKEY.resolve(path.parent, data)
 
-        return cls(ClientSettings.readToken(), port, negativeScreenURL, negativeScreenExecutable, nirCmdExecutable, path.parent / "pause.request")
+        return cls(ClientSettings.readToken(), port, negativeScreenURL, negativeScreenExecutable, nirCmdExecutable,
+                   autoHotkeyExecutable, path.resolve().parent / "pause.request")
 
 
 @dataclass(frozen=True)

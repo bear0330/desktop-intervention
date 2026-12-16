@@ -6,6 +6,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, copy_metada
 
 binaries = []
 datas = collect_data_files("mcp")
+datas.extend(collect_data_files("desktop_intervention", includes=["ScreenOverlay.ahk"]))
 hiddenimports = []
 for package in ("mcp.server", "mcp_install", "uvicorn"):
     packageDatas, packageBinaries, packageImports = collect_all(package)

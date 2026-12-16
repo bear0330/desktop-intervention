@@ -3,7 +3,7 @@ import argparse
 from mcp.server.fastmcp import FastMCP
 
 from .APIClient import APIClient
-from .Contracts import AlertRequest
+from .Contracts import AlertRequest, OverlayRequest
 from .Settings import ClientSettings
 
 
@@ -13,7 +13,7 @@ class DesktopMCP:
         self.server = FastMCP("desktop-intervention")
         for tool in (self.listDisplayEffects, self.getDisplayStatus, self.setDisplayEffect, self.restoreDisplay,
                      self.listCapabilities, self.getInterventionStatus, self.setAlert, self.stopAlert,
-                     self.clearAllInterventions):
+                     self.showOverlay, self.hideOverlay, self.clearAllInterventions):
             self.server.add_tool(tool)
 
     async def listDisplayEffects(self) -> dict:
@@ -33,7 +33,7 @@ class DesktopMCP:
         return await self._client.restore()
 
     async def listCapabilities(self) -> dict:
-        """Discover available color and NirCmd alert capabilities, limits and local pause state."""
+        """Discover available display, alert and overlay capabilities, limits and local pause state."""
         return await self._client.capabilities()
 
     async def getInterventionStatus(self) -> dict:
@@ -47,6 +47,14 @@ class DesktopMCP:
     async def stopAlert(self, kind: str) -> dict:
         """Stop the owned alert of the selected kind, leaving other capabilities unchanged."""
         return await self._client.stopAlert(kind)
+
+    async def showOverlay(self, options: OverlayRequest) -> dict:
+        """Show a bounded banner, center or full-screen overlay. Supply plain text, colors, opacity, duration and monitor. Escape locally pauses all interventions."""
+        return await self._client.showOverlay(options)
+
+    async def hideOverlay(self) -> dict:
+        """Hide only the managed overlay."""
+        return await self._client.hideOverlay()
 
     async def clearAllInterventions(self) -> dict:
         """Release all managed color effects and alerts without changing the user's local pause state."""

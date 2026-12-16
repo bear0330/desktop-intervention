@@ -2,5 +2,6 @@
     "api_port": 8765,
     "negative_screen_url": "http://localhost:8990/",
     "negative_screen_executable": "tools/NegativeScreen.exe",
-    "nircmd_executable": "tools/nircmd.exe"
+    "nircmd_executable": "tools/nircmd.exe",
+    "autohotkey_executable": "tools/AutoHotkey64.exe"
 }
