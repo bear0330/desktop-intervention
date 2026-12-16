@@ -11,8 +11,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .AlertService import AlertError, AlertService
-from .Contracts import AlertKind, AlertRequest, DisplayResource, Effect, InterventionResource
+from .AutoHotkey import AutoHotkey
+from .ProcessInterventionService import ProcessInterventionError, ProcessInterventionService
+from .Contracts import AlertKind, AlertRequest, DisplayResource, Effect, InterventionResource, OverlayMode, OverlayRequest
 from .DisplayService import DisplayService, RestorePendingError
 from .InterventionService import InterventionPausedError, InterventionService
 from .NegativeScreen import DisplayError, NegativeScreen
@@ -37,7 +38,9 @@ class DesktopAPI:
         self._lifecycle = NegativeScreenLifecycle(ManagedProcess(settings.negativeScreenExecutable), display)
         self._display = DisplayService(display)
         self._nirCmd = NirCmd(settings.nirCmdExecutable)
-        self._service = InterventionService(self._display, AlertService(self._nirCmd), settings.pausePath)
+        self._autoHotkey = AutoHotkey(settings.autoHotkeyExecutable, settings.pausePath)
+        self._service = InterventionService(self._display, ProcessInterventionService(self._nirCmd),
+                                            ProcessInterventionService(self._autoHotkey), settings.pausePath)
 
         self.app = FastAPI(title="Desktop Intervention", version=version("desktop-intervention"), lifespan=self._lifespan,
                            dependencies=[Depends(self._authenticate)])
@@ -52,7 +55,10 @@ class DesktopAPI:
         self.app.add_api_route(InterventionResource.ALERT, self.applyAlert, methods=["PUT"])
         self.app.add_api_route(InterventionResource.ALERT, self.stopAlert, methods=["DELETE"])
 
-        for error in (DisplayError, AlertError):
+        self.app.add_api_route(InterventionResource.OVERLAY, self.showOverlay, methods=["PUT"])
+        self.app.add_api_route(InterventionResource.OVERLAY, self.hideOverlay, methods=["DELETE"])
+
+        for error in (DisplayError, ProcessInterventionError):
             self.app.add_exception_handler(error, self._backendFailure)
         for error in (RestorePendingError, InterventionPausedError):
             self.app.add_exception_handler(error, self._conflict)
@@ -120,6 +126,9 @@ class DesktopAPI:
                 "alertKinds": [kind.name.lower() for kind in AlertKind] if self._nirCmd.available else [],
                 "alertOptions": AlertRequest.model_json_schema(),
                 "minRepeatIntervalSeconds": InterventionResource.MIN_REPEAT_SECONDS,
+                "overlayAvailable": self._autoHotkey.available,
+                "overlayModes": [mode.name.lower() for mode in OverlayMode],
+                "overlayOptions": OverlayRequest.model_json_schema(),
                 "paused": self._service.paused}
 
     async def interventions(self):
@@ -135,6 +144,12 @@ class DesktopAPI:
 
     async def stopAlert(self, kind: str):
         return await self._service.stopAlert(self._alertKind(kind))
+
+    async def showOverlay(self, options: OverlayRequest):
+        return await self._service.showOverlay(options)
+
+    async def hideOverlay(self):
+        return await self._service.hideOverlay()
 
     async def clear(self):
         return await self._service.clear()

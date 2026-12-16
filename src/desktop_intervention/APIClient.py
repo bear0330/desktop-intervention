@@ -42,3 +42,9 @@ class APIClient:
 
     async def clear(self):
         return await self._request("DELETE", InterventionResource.INTERVENTIONS)
+
+    async def showOverlay(self, options):
+        return await self._request("PUT", InterventionResource.OVERLAY, options.model_dump())
+
+    async def hideOverlay(self):
+        return await self._request("DELETE", InterventionResource.OVERLAY)
