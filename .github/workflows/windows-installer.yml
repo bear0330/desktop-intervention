@@ -81,6 +81,9 @@ jobs:
               Start-Sleep -Milliseconds 200
             }
             if (Test-Path (Join-Path $fresh 'desktop-intervention.exe')) { throw 'Payload was installed before user consent' }
+            $env:DESKTOP_INTERVENTION_TEST_SETUP_PID = $setup.Id.ToString()
+            python -m unittest tests.InstallerLayoutTest -v
+            if ($LASTEXITCODE -ne 0) { throw 'Interactive installer layout verification failed' }
             Copy-Item (Get-Command python).Source (Join-Path $fresh 'tools/NegativeScreen.exe')
             if (-not (Test-Path (Join-Path $fresh 'tools/NegativeScreen.exe'))) { throw 'Cannot place executable in the default folder' }
           } finally {
