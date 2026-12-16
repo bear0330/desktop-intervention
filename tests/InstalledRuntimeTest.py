@@ -61,7 +61,8 @@ class InstalledRuntimeTest(unittest.IsolatedAsyncioTestCase):
 
     async def _verifyInstalledOverlay(self, session, url, headers):
         shown = await session.call_tool("showOverlay", {"options": {
-            "message": "Installed overlay test", "mode": "banner", "durationSeconds": 10}})
+            "message": "Installed overlay test", "mode": "banner", "durationSeconds": 10,
+            "dismissOnEscape": False}})
         self.assertFalse(shown.isError, "Packaged MCP must launch the packaged overlay script")
 
         try:

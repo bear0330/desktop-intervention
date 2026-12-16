@@ -17,7 +17,6 @@ class OverlayWindows:
     _ENUM_CALLBACK = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM) if os.name == "nt" else None
     _WS_EX_TOPMOST = 0x8
     _WS_EX_TRANSPARENT = 0x20
-    _WM_CLOSE = 0x10
 
     def __init__(self):
         self._user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -29,7 +28,6 @@ class OverlayWindows:
         self._user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
         self._user32.GetLayeredWindowAttributes.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD),
                                                             ctypes.POINTER(ctypes.c_ubyte), ctypes.POINTER(wintypes.DWORD))
-        self._user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         self._user32.keybd_event.argtypes = (ctypes.c_ubyte, ctypes.c_ubyte, wintypes.DWORD, ctypes.c_size_t)
 
     def find(self, pid):
@@ -73,10 +71,6 @@ class OverlayWindows:
         for key in reversed(keys):
             self._user32.keybd_event(key, 0, 2, 0)
 
-    def dismiss(self, hwnd):
-        if not self._user32.PostMessageW(hwnd, self._WM_CLOSE, 0, 0):
-            raise ctypes.WinError(ctypes.get_last_error())
-
 
 @unittest.skipUnless(os.name == "nt" and os.environ.get("DESKTOP_INTERVENTION_TEST_AUTOHOTKEY"),
                      "Requires a dedicated Windows desktop and portable AutoHotkey")
@@ -107,8 +101,8 @@ class OverlayRuntimeTest(unittest.IsolatedAsyncioTestCase):
                                       "The real AutoHotkey script must show its own window")
         return process, windows
 
-    async def testOverlayExpiresWithoutAPIAndLocalDismissalPauses(self):
-        """The portable script creates real topmost windows and independently restores the desktop."""
+    async def testOverlayExpiresAndDistinguishesOrdinaryAndEmergencyDismissal(self):
+        """A reminder can be dismissed; a stronger overlay retains a separate local emergency exit."""
         process, windows = await self._show(mode="fullscreen", monitor=0, opacity=0.65, durationSeconds=5)
         fullscreen = self.windows.attributes(windows[0])
         self.assertTrue(fullscreen["topmost"], "Full-screen overlay must be topmost")
@@ -130,3 +124,15 @@ class OverlayRuntimeTest(unittest.IsolatedAsyncioTestCase):
         self.windows.pressKeys(0x1B)
         await self._waitFor(lambda: not process.running, "Escape must close a dismissible overlay")
         self.assertFalse(self.pausePath.exists(), "Ordinary Escape dismissal must not pause subsequent interventions")
+
+        process, windows = await self._show(mode="fullscreen", opacity=0.8, dismissOnEscape=False,
+                                           durationSeconds=15)
+        self.windows.pressKeys(0x1B)
+        await asyncio.sleep(0.5)
+        self.assertTrue(process.running, "Ordinary Escape must leave a timed overlay active when disabled")
+        self.assertTrue(self.windows.find(process.pid), "The timed overlay must remain visible")
+        self.assertFalse(self.pausePath.exists(), "Ordinary Escape must not create a global pause")
+
+        self.windows.pressKeys(0x11, 0x10, 0x7B)
+        await self._waitFor(lambda: not process.running, "Emergency shortcut must close even a timed overlay")
+        self.assertTrue(self.pausePath.exists(), "Emergency shortcut must persist the user's local pause")

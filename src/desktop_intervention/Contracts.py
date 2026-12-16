@@ -94,6 +94,7 @@ class OverlayRequest(BaseModel):
     fontSize: int = Field(default=28, strict=True, ge=12, le=64)
     monitor: int | None = Field(default=None, strict=True, ge=0, le=32)
     clickThrough: bool = Field(default=True, strict=True)
+    dismissOnEscape: bool = Field(default=True, strict=True)
 
     @field_validator("message")
     @classmethod

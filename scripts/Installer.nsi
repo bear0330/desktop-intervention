@@ -68,30 +68,30 @@ Function BackendPage
     ${If} $Dialog == error
         Abort
     ${EndIf}
-    ${NSD_CreateLabel} 0 0 100% 24u "Setup downloads verified official tools automatically. Leave a path blank to reuse an installed tool or download it."
+    ${NSD_CreateLabel} 0 0 100% 20u "Leave paths blank to reuse existing tools or download verified official packages."
     Pop $0
-    ${NSD_CreateLabel} 0 28u 100% 12u "NegativeScreen (optional existing executable)"
+    ${NSD_CreateLabel} 0 23u 100% 10u "NegativeScreen (optional existing executable)"
     Pop $0
-    ${NSD_CreateText} 0 42u 78% 13u "$NegativeScreenPath"
+    ${NSD_CreateText} 0 34u 78% 13u "$NegativeScreenPath"
     Pop $NegativeScreenControl
-    ${NSD_CreateButton} 80% 42u 20% 13u "Browse..."
+    ${NSD_CreateButton} 80% 34u 20% 13u "Browse..."
     Pop $0
     ${NSD_OnClick} $0 BrowseNegativeScreen
-    ${NSD_CreateLabel} 0 62u 100% 12u "NirCmd (optional existing executable)"
+    ${NSD_CreateLabel} 0 51u 100% 10u "NirCmd (optional existing executable)"
     Pop $0
-    ${NSD_CreateText} 0 76u 78% 13u "$NirCmdPath"
+    ${NSD_CreateText} 0 62u 78% 13u "$NirCmdPath"
     Pop $NirCmdControl
-    ${NSD_CreateButton} 80% 76u 20% 13u "Browse..."
+    ${NSD_CreateButton} 80% 62u 20% 13u "Browse..."
     Pop $0
     ${NSD_OnClick} $0 BrowseNirCmd
-    ${NSD_CreateLabel} 0 96u 100% 12u "AutoHotkey v2 (optional portable interpreter)"
+    ${NSD_CreateLabel} 0 79u 100% 10u "AutoHotkey v2 (optional portable interpreter)"
     Pop $0
-    ${NSD_CreateText} 0 110u 78% 13u "$AutoHotkeyPath"
+    ${NSD_CreateText} 0 90u 78% 13u "$AutoHotkeyPath"
     Pop $AutoHotkeyControl
-    ${NSD_CreateButton} 80% 110u 20% 13u "Browse..."
+    ${NSD_CreateButton} 80% 90u 20% 13u "Browse..."
     Pop $0
     ${NSD_OnClick} $0 BrowseAutoHotkey
-    ${NSD_CreateButton} 0 133u 100% 15u "Open tools folder"
+    ${NSD_CreateButton} 0 109u 100% 14u "Open tools folder"
     Pop $0
     ${NSD_OnClick} $0 OpenToolsFolder
     nsDialogs::Show

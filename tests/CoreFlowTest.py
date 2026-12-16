@@ -316,6 +316,8 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(result.isError, "Capability discovery must succeed")
                 capabilities = await self.client.get(InterventionResource.CAPABILITIES)
                 self.assertTrue(capabilities.json()["overlayAvailable"], "The configured overlay tool must be discoverable")
+                self.assertIn("dismissOnEscape", capabilities.json()["overlayOptions"]["properties"],
+                              "Capability discovery must describe dismissal control")
 
                 result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 30})
                 self.assertFalse(result.isError, "Existing display effects must remain available")
@@ -323,7 +325,7 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 for mode in ("banner", "center", "fullscreen"):
                     result = await session.call_tool("showOverlay", {"options": {
                         "mode": mode, "message": "Review current activity", "durationSeconds": 15,
-                        "opacity": 0.65, "monitor": 0}})
+                        "opacity": 0.65, "monitor": 0, "dismissOnEscape": mode != "fullscreen"}})
                     self.assertFalse(result.isError, f"An assistant must be able to display a {mode} overlay")
 
                     status = await self._combinedStatus()
@@ -341,6 +343,9 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(denied.status_code, 401, "Overlay must require authentication")
                 invalid = await self.client.put(InterventionResource.OVERLAY, json={"message": "Example", "durationSeconds": 61})
                 self.assertEqual(invalid.status_code, 422, "Overlay duration must be bounded")
+                invalid = await self.client.put(InterventionResource.OVERLAY, json={
+                    "message": "Example", "durationSeconds": 5, "dismissOnEscape": "false"})
+                self.assertEqual(invalid.status_code, 422, "Dismissal control must be a boolean")
 
                 result = await session.call_tool("showOverlay", {"options": {
                     "message": "Temporary overlay", "durationSeconds": 2}})

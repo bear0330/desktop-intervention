@@ -22,4 +22,4 @@ class AutoHotkey(ProcessAdapter):
                 str(self._pausePath), options.mode, str(round(options.opacity * 255)),
                 options.backgroundColor[1:], options.textColor[1:], str(options.fontSize),
                 str(options.monitor if options.monitor is not None else -1),
-                str(int(options.clickThrough)), options.message]
+                str(int(options.clickThrough)), str(int(options.dismissOnEscape)), options.message]

@@ -90,11 +90,12 @@ The `showOverlay` MCP tool accepts `options`; the HTTP API accepts that object d
     "textColor": "#FFFFFF",
     "fontSize": 28,
     "monitor": 0,
-    "clickThrough": true
+    "clickThrough": true,
+    "dismissOnEscape": true
 }
 ```
 
-The exact limits and defaults are in [Contracts.py](src/desktop_intervention/Contracts.py) and capability discovery. Omit monitor to use the primary monitor, use 0 for all monitors, or specify a one-based Windows monitor index. Click-through lets the mouse operate underlying windows; disabling it intercepts mouse input only within the overlay. The script does not capture normal keyboard input. The overlay duration is capped at 60 seconds; its independent timer exits even if the API stops unexpectedly. Press Esc to immediately dismiss and pause all interventions locally. Normal expiry or the assistant's hide operation releases only the overlay. The caller may replace the current overlay or combine it with existing color effects and alerts. Its text is data passed to a fixed script, never executable script content.
+The exact limits and defaults are in [Contracts.py](src/desktop_intervention/Contracts.py) and capability discovery. Omit monitor to use the primary monitor, use 0 for all monitors, or specify a one-based Windows monitor index. Click-through lets the mouse operate underlying windows; disabling it intercepts mouse input only within the overlay. The script does not capture normal keyboard input. The overlay duration is capped at 60 seconds; its independent timer exits even if the API stops unexpectedly. With `dismissOnEscape: true` (default), pressing Esc releases only the overlay and subsequent interventions remain available. Set it to `false` for a timed overlay that stays visible during ordinary Escape presses. The dedicated emergency override is described in [Local override and safety](#local-override-and-safety). Normal expiry or the assistant's hide operation also releases only the overlay. The caller may replace the current overlay or combine it with existing color effects and alerts. Its text is data passed to a fixed script, never executable script content.
 
 The renderer uses the Windows monitor geometry and font system. Very long text at a large font size can exceed the available space; choose concise text and an appropriate size. Monitor numbering is resolved by AutoHotkey at launch. The API reports the managed process lifetime, not a guarantee of visibility on every desktop; renderer errors are logged.
 
@@ -108,14 +109,14 @@ The caller chooses an appropriate level and supplies the text. These are example
 | Noticeable | A short speech message |
 | Strong | A temporary color effect plus speech |
 | Very noticeable | A dialog plus a color effect |
-| Stronger | Short centered or full-screen overlay plus an audible alert |
+| Stronger | Short centered or full-screen overlay with `dismissOnEscape: false` plus an audible alert |
 | Repeated | Bounded dialog and periodic sound or speech |
 
 Use a proportionate duration, keep emergency work accessible, and release interventions when no longer needed. Application-specific window blocking is outside the capability set.
 
 ## Local override and safety
 
-Start menu → Desktop Intervention → **Pause all interventions** clears managed actions and prevents new ones until **Resume interventions** is selected locally. Pause state is preserved in the installation directory. The caller can release all managed actions but only the local user can resume. NegativeScreen's native Win+Alt+N toggles its effect, and Win+Alt+H exits it. Its local exit is respected until the service restarts.
+Start menu → Desktop Intervention → **Pause all interventions** clears managed actions and prevents new ones until **Resume interventions** is selected locally. While an overlay is displayed, Ctrl+Shift+F12 provides the same emergency pause and immediately closes the overlay, regardless of `dismissOnEscape`. The local shortcut is available even when the overlay's mouse input is intercepted. Ordinary keyboard input remains available to the underlying application. Pause state is preserved in the installation directory. The caller can release all managed actions but only the local user can resume. NegativeScreen's native Win+Alt+N toggles its effect, and Win+Alt+H exits it. Its local exit is respected until the service restarts.
 
 The service accepts only validated operations. It launches a configured executable with fixed argument structures; remote callers cannot supply executable paths, arbitrary NirCmd commands or process IDs. It owns and stops only its own alert processes. Use the tool only where temporary audio or visual interruption is appropriate. The overlay has its own expiry and local pause check. A forced service termination or system crash may prevent automatic cleanup of the other capabilities; an independent watchdog is not shipped. The local user can stop the scheduled task or revoke the connection credential if needed.
 
@@ -131,8 +132,8 @@ Run the full scenario suite:
 python -m unittest discover -s tests -p "*Test.py" -v
 ```
 
-The tests use a real MCP client and live HTTP server, isolated external process substitutes, and verified package downloads during Windows installer CI. The real NegativeScreen endpoint can be selected via DESKTOP_INTERVENTION_TEST_NEGATIVESCREEN_URL for an explicitly authorized desktop test. DESKTOP_INTERVENTION_TEST_NIRCMD selects a dedicated executable substitute that records its invocation. DESKTOP_INTERVENTION_TEST_AUTOHOTKEY selects the real portable interpreter on an isolated Windows desktop; CI inspects actual overlay windows, opacity, click-through and independent exit. Other environments use an isolated process substitute when available. Verify physical color, audio, notification, dialog topmost, overlay layout on each monitor, expiry and local pause on Windows before relying on remote interventions. Logs are available in runtime.log and mcp-registration.log.
+The tests use a real MCP client and live HTTP server, isolated external process substitutes, and verified package downloads during Windows installer CI. The real NegativeScreen endpoint can be selected via DESKTOP_INTERVENTION_TEST_NEGATIVESCREEN_URL for an explicitly authorized desktop test. DESKTOP_INTERVENTION_TEST_NIRCMD selects a dedicated executable substitute that records its invocation. DESKTOP_INTERVENTION_TEST_AUTOHOTKEY selects the real portable interpreter on an isolated Windows desktop; CI inspects actual overlay windows, opacity, click-through, independent exit, ordinary Escape dismissal and the emergency keyboard shortcut. Other environments use an isolated process substitute when available. Verify physical color, audio, notification, dialog topmost, overlay layout on each monitor, expiry and local pause on Windows before relying on remote interventions. Logs are available in runtime.log and mcp-registration.log.
 
-To build the Windows installer, install NSIS and PyInstaller and run `python scripts/Build.py`. GitHub Actions verifies the exact installed version, clean setup, upgrade, task and MCP lifecycle, and uploads an installer only after successful tests. A successful main build publishes the versioned release.
+To build the Windows installer, install NSIS and PyInstaller and run `python scripts/Build.py`. GitHub Actions verifies the exact installed version, clean setup, visible setup controls, upgrade, task and MCP lifecycle, and uploads an installer only after successful tests. A successful main build publishes the versioned release.
 
 The original engineering standards are provided privately by the owner; see [AGENTS.md](AGENTS.md).
