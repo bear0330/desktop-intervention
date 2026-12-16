@@ -49,7 +49,7 @@ class DesktopMCP:
         return await self._client.stopAlert(kind)
 
     async def showOverlay(self, options: OverlayRequest) -> dict:
-        """Show a bounded banner, center or full-screen overlay. Supply plain text, colors, opacity, duration and monitor. Escape locally pauses all interventions."""
+        """Show a bounded banner, center or full-screen overlay. Supply plain text, colors, opacity, duration and monitor. dismissOnEscape controls ordinary Escape dismissal. Ctrl+Shift+F12 always pauses locally while the overlay is displayed."""
         return await self._client.showOverlay(options)
 
     async def hideOverlay(self) -> dict:

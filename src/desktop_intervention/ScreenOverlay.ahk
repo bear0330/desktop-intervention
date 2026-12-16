@@ -16,8 +16,8 @@ class OverlayMode {
 
 class ScreenOverlay {
     __New(arguments) {
-        if arguments.Length != 10 {
-            throw ValueError("Expected ten overlay parameters")
+        if arguments.Length != 11 {
+            throw ValueError("Expected eleven overlay parameters")
         }
 
         this.duration := Integer(arguments[1])
@@ -29,7 +29,8 @@ class ScreenOverlay {
         this.fontSize := Integer(arguments[7])
         this.monitor := Integer(arguments[8])
         this.clickThrough := Integer(arguments[9])
-        this.message := arguments[10]
+        this.dismissOnEscape := Integer(arguments[10])
+        this.message := arguments[11]
         this.windows := []
 
         if this.duration < 1 || this.duration > 60000 {
@@ -71,9 +72,14 @@ class ScreenOverlay {
         message.Move(, Max(0, Floor((bounds.h - 28 - textHeight) / 2)),, Min(textHeight, bounds.h - 28))
 
         window.SetFont("s11 c" this.textColor, "Segoe UI")
-        window.AddText("x" padding " y" (bounds.h - 26) " w" textWidth " h24 Center", "Esc - pause interventions")
-        window.OnEvent("Close", ObjBindMethod(this, "dismiss"))
-        window.OnEvent("Escape", ObjBindMethod(this, "dismiss"))
+        hint := "Ctrl+Shift+F12 - pause all interventions"
+        if this.dismissOnEscape {
+            hint := "Esc - close overlay | " hint
+            window.OnEvent("Escape", ObjBindMethod(this, "dismiss"))
+        }
+
+        window.AddText("x" padding " y" (bounds.h - 26) " w" textWidth " h24 Center", hint)
+        window.OnEvent("Close", ObjBindMethod(this, "pauseInterventions"))
 
         ; Set transparency before showing to avoid a flash of opaque content.
         DetectHiddenWindows(true)
@@ -83,6 +89,10 @@ class ScreenOverlay {
     }
 
     dismiss(*) {
+        ExitApp()
+    }
+
+    pauseInterventions(*) {
         try {
             FileAppend("paused", this.pausePath, "UTF-8")
         } finally {
@@ -100,8 +110,11 @@ class ScreenOverlay {
         this.checkPause()
         SetTimer(ExitApp, -this.duration)
         SetTimer(ObjBindMethod(this, "checkPause"), 100)
-        ; Pass Escape through to the underlying application while allowing local override.
-        Hotkey("~Esc", ObjBindMethod(this, "dismiss"))
+        Hotkey("^+F12", ObjBindMethod(this, "pauseInterventions"))
+        if this.dismissOnEscape {
+            ; Ordinary Escape is passed through and releases only the overlay.
+            Hotkey("~Esc", ObjBindMethod(this, "dismiss"))
+        }
 
         count := MonitorGetCount()
         if this.monitor = -1 {
