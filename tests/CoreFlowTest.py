@@ -124,10 +124,19 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
             executable = str(substitute)
 
         self.alertExecutable = executable
+        self.overlayExecutable = os.environ.get("DESKTOP_INTERVENTION_TEST_AUTOHOTKEY")
+        if not self.overlayExecutable and os.name == "posix":
+            fixture = Path(__file__).parent / "fixtures" / "OverlaySubstitute.py"
+            substitute = self.directory / "autohotkey"
+            substitute.write_text(f"#!{sys.executable}\n" + fixture.read_text(encoding="utf-8"), encoding="utf-8")
+            substitute.chmod(0o700)
+            self.overlayExecutable = str(substitute)
+
         port = self._availablePort()
         config = Path(temporary.name) / "config.json"
         config.write_text(json.dumps({"api_port": port, "negative_screen_url": upstreamURL,
-                                      "nircmd_executable": executable or "tools/nircmd.exe"}), encoding="utf-8")
+                                      "nircmd_executable": executable or "tools/nircmd.exe",
+                                      "autohotkey_executable": self.overlayExecutable or "tools/AutoHotkey64.exe"}), encoding="utf-8")
         token = secrets.token_hex(32)
         self.environment = dict(os.environ, DESKTOP_INTERVENTION_CONFIG=str(config),
                                 DESKTOP_INTERVENTION_TEST_ALERT_LOG=str(self.alertLog),
@@ -288,3 +297,67 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 status = await self._combinedStatus()
                 self.assertIn("notification", status["alerts"], "The new alert must be managed until expiry")
                 await self._waitFor(self._combinedRestored)
+
+    async def _overlayCleared(self):
+        status = await self._combinedStatus()
+        return status["overlay"] is None
+
+    async def testAssistantShowsReplacesAndReleasesOverlay(self):
+        """An assistant selects an overlay, replaces it, then releases it without changing the color effect."""
+        if not self.overlayExecutable:
+            self.skipTest("Requires an isolated AutoHotkey executable")
+
+        parameters = StdioServerParameters(command=self.mcpCommand[0], args=self.mcpCommand[1:],
+                                           env=self.environment)
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                result = await session.call_tool("listCapabilities", {})
+                self.assertFalse(result.isError, "Capability discovery must succeed")
+                capabilities = await self.client.get(InterventionResource.CAPABILITIES)
+                self.assertTrue(capabilities.json()["overlayAvailable"], "The configured overlay tool must be discoverable")
+
+                result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 30})
+                self.assertFalse(result.isError, "Existing display effects must remain available")
+                for mode in ("banner", "center", "fullscreen"):
+                    result = await session.call_tool("showOverlay", {"options": {
+                        "mode": mode, "message": "Review current activity", "durationSeconds": 15,
+                        "opacity": 0.65, "monitor": 0}})
+                    self.assertFalse(result.isError, f"An assistant must be able to display a {mode} overlay")
+                    status = await self._combinedStatus()
+                    self.assertTrue(status["overlay"]["running"], "Overlay process must be owned and running")
+                    self.assertEqual(status["display"]["mode"], "grayscale", "Overlay must coexist with display effects")
+
+                result = await session.call_tool("hideOverlay", {})
+                self.assertFalse(result.isError, "Assistant can hide only the overlay")
+                self.assertTrue(await self._overlayCleared(), "Overlay must be released")
+                status = await self._combinedStatus()
+                self.assertEqual(status["display"]["mode"], "grayscale", "Hiding overlay must leave color alone")
+
+                denied = await self.client.put("/api/v1/overlay", headers={"Authorization": "Bearer wrong"},
+                                               json={"message": "Example", "durationSeconds": 5})
+                self.assertEqual(denied.status_code, 401, "Overlay must require authentication")
+                invalid = await self.client.put("/api/v1/overlay", json={"message": "Example", "durationSeconds": 61})
+                self.assertEqual(invalid.status_code, 422, "Overlay duration must be bounded")
+
+                result = await session.call_tool("showOverlay", {"options": {
+                    "message": "Temporary overlay", "durationSeconds": 2}})
+                self.assertFalse(result.isError, "A short overlay must be accepted")
+                await self._waitFor(self._overlayCleared)
+                result = await session.call_tool("showOverlay", {"options": {
+                    "message": "Local override", "durationSeconds": 15}})
+                self.assertFalse(result.isError, "Another overlay must be accepted")
+
+                pausePath = self.directory / "pause.request"
+                pausePath.touch()
+                await self._waitFor(self._overlayCleared)
+                denied = await self.client.put("/api/v1/overlay", json={"message": "Example", "durationSeconds": 5})
+                self.assertEqual(denied.status_code, 409, "Local pause must reject new overlays")
+                pausePath.unlink()
+                result = await session.call_tool("showOverlay", {"options": {
+                    "message": "All clear", "durationSeconds": 15}})
+                self.assertFalse(result.isError, "Local resume must allow an overlay")
+                result = await session.call_tool("clearAllInterventions", {})
+                self.assertFalse(result.isError, "Clear all must release the overlay and color together")
+                self.assertTrue(await self._overlayCleared(), "No overlay may remain")
+                self.assertTrue(await self._combinedRestored(), "Other interventions must also be cleared")
