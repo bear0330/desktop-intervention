@@ -19,10 +19,13 @@ class InstallationTest(unittest.TestCase):
             executable.touch()
             installation = Installation(directory)
 
-            installation.initialize(executable)
+            autoHotkey = directory / "Portable AutoHotkey.exe"
+            autoHotkey.touch()
+            installation.initialize(executable, autoHotkeyExecutable=autoHotkey)
             originalToken = installation.tokenPath.read_text(encoding="utf-8")
             config = json.loads(installation.configPath.read_text(encoding="utf-8"))
             self.assertEqual(config["negative_screen_executable"], str(executable.resolve()), "Chosen executable must be retained")
+            self.assertEqual(config["autohotkey_executable"], str(autoHotkey.resolve()), "Chosen interpreter must be retained")
             self.assertEqual(len(originalToken.strip()), 64, "Installation must generate a strong random token")
 
             installation.initialize()

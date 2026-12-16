@@ -56,6 +56,13 @@ jobs:
           python -m PyInstaller --noconfirm --onedir --name nircmd-test --distpath "$fixture" --workpath "$fixture/build" --specpath "$fixture" tests/fixtures/NirCmdSubstitute.py
           if ($LASTEXITCODE -ne 0) { throw 'NirCmd substitute build failed' }
           "DESKTOP_INTERVENTION_TEST_NIRCMD=$fixture/nircmd-test/nircmd-test.exe" >> $env:GITHUB_ENV
+      - name: Provision real portable AutoHotkey for desktop tests
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP 'Overlay fixture'
+          python -c "from pathlib import Path; import sys; from desktop_intervention.ToolCatalog import ToolCatalog; from desktop_intervention.ToolInstaller import ToolInstaller; ToolInstaller(Path(sys.argv[1]), (ToolCatalog.AUTO_HOTKEY,)).provision({})" "$fixture"
+          if ($LASTEXITCODE -ne 0) { throw 'AutoHotkey provisioning failed' }
+          "DESKTOP_INTERVENTION_TEST_AUTOHOTKEY=$fixture/tools/AutoHotkey64.exe" >> $env:GITHUB_ENV
       - run: python -m unittest discover -s tests -p "*Test.py" -v
       - run: choco install nsis --yes --no-progress
       - run: python scripts/Build.py
@@ -136,10 +143,11 @@ jobs:
 
           $before = @(Get-ClientSnapshot)
           Invoke-Setup
-          foreach ($tool in @('NegativeScreen.exe', 'nircmd.exe', 'distributions/NegativeScreen-2.6.1.zip', 'distributions/nircmd-2.87.zip')) {
+          foreach ($tool in @('NegativeScreen.exe', 'nircmd.exe', 'distributions/NegativeScreen-2.6.1.zip', 'distributions/nircmd-2.87.zip', 'AutoHotkey64.exe', 'distributions/AutoHotkey64-2.0.34.zip')) {
             if (-not (Test-Path -LiteralPath (Join-Path $tools $tool))) { throw "Automatic provisioning did not install $tool" }
           }
           $originalNirCmdHash = (Get-FileHash (Join-Path $tools 'nircmd.exe')).Hash
+          $originalAutoHotkeyHash = (Get-FileHash (Join-Path $tools 'AutoHotkey64.exe')).Hash
           if (Compare-Object $before @(Get-ClientSnapshot)) { throw 'Fresh setup modified AI client configuration' }
           $taskName = 'Desktop Intervention-' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           $task = Get-ScheduledTask -TaskName $taskName
@@ -156,6 +164,7 @@ jobs:
           $token = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_URL = 'http://127.0.0.1:18765'
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_TOKEN = $token
+          $env:DESKTOP_INTERVENTION_TEST_INSTALLED_OVERLAY = "1"
           python -m unittest tests.InstalledRuntimeTest -v
           if ($LASTEXITCODE -ne 0) { throw 'Installed runtime flow failed' }
 
@@ -163,10 +172,13 @@ jobs:
           $configPath = Join-Path $installDir 'config.json'
           $config = Get-Content $configPath -Raw | ConvertFrom-Json
           $config.nircmd_executable = $env:DESKTOP_INTERVENTION_TEST_NIRCMD
+          $config | Add-Member -NotePropertyName autohotkey_executable -NotePropertyValue $env:DESKTOP_INTERVENTION_TEST_AUTOHOTKEY -Force
           $config | ConvertTo-Json | Set-Content $configPath
           Invoke-Setup
           if ((Get-Content $configPath -Raw | ConvertFrom-Json).nircmd_executable -ne $env:DESKTOP_INTERVENTION_TEST_NIRCMD) { throw 'Upgrade did not preserve the selected NirCmd executable' }
           if ((Get-FileHash (Join-Path $tools 'nircmd.exe')).Hash -ne $originalNirCmdHash) { throw 'Upgrade modified the previously downloaded tool' }
+          if ((Get-Content $configPath -Raw | ConvertFrom-Json).autohotkey_executable -ne $env:DESKTOP_INTERVENTION_TEST_AUTOHOTKEY) { throw 'Upgrade did not preserve selected AutoHotkey' }
+          if ((Get-FileHash (Join-Path $tools 'AutoHotkey64.exe')).Hash -ne $originalAutoHotkeyHash) { throw 'Upgrade modified portable AutoHotkey' }
           $env:DESKTOP_INTERVENTION_TEST_INSTALLED_ALERT_LOG = Join-Path (Split-Path $env:DESKTOP_INTERVENTION_TEST_NIRCMD) 'alerts.jsonl'
           python -m unittest tests.InstalledRuntimeTest -v
           if ($LASTEXITCODE -ne 0) { throw 'Installed alert scenario failed' }

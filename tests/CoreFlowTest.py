@@ -223,7 +223,7 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
 
     async def _combinedRestored(self):
         status = await self._combinedStatus()
-        return status["display"]["mode"] is None and not status["alerts"]
+        return status["display"]["mode"] is None and not status["alerts"] and status["overlay"] is None
 
     async def _commandsRepeatedAndPromoted(self):
         if not self.alertLog.exists():
@@ -334,10 +334,10 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 status = await self._combinedStatus()
                 self.assertEqual(status["display"]["mode"], "grayscale", "Hiding overlay must leave color alone")
 
-                denied = await self.client.put("/api/v1/overlay", headers={"Authorization": "Bearer wrong"},
+                denied = await self.client.put(InterventionResource.OVERLAY, headers={"Authorization": "Bearer wrong"},
                                                json={"message": "Example", "durationSeconds": 5})
                 self.assertEqual(denied.status_code, 401, "Overlay must require authentication")
-                invalid = await self.client.put("/api/v1/overlay", json={"message": "Example", "durationSeconds": 61})
+                invalid = await self.client.put(InterventionResource.OVERLAY, json={"message": "Example", "durationSeconds": 61})
                 self.assertEqual(invalid.status_code, 422, "Overlay duration must be bounded")
 
                 result = await session.call_tool("showOverlay", {"options": {
@@ -351,7 +351,7 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                 pausePath = self.directory / "pause.request"
                 pausePath.touch()
                 await self._waitFor(self._overlayCleared)
-                denied = await self.client.put("/api/v1/overlay", json={"message": "Example", "durationSeconds": 5})
+                denied = await self.client.put(InterventionResource.OVERLAY, json={"message": "Example", "durationSeconds": 5})
                 self.assertEqual(denied.status_code, 409, "Local pause must reject new overlays")
                 pausePath.unlink()
                 result = await session.call_tool("showOverlay", {"options": {
