@@ -30,6 +30,7 @@ class OverlayWindows:
         self._user32.GetLayeredWindowAttributes.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD),
                                                             ctypes.POINTER(ctypes.c_ubyte), ctypes.POINTER(wintypes.DWORD))
         self._user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        self._user32.keybd_event.argtypes = (ctypes.c_ubyte, ctypes.c_ubyte, wintypes.DWORD, ctypes.c_size_t)
 
     def find(self, pid):
         windows = []
@@ -65,6 +66,12 @@ class OverlayWindows:
         return {"topmost": bool(style & self._WS_EX_TOPMOST), "clickThrough": bool(style & self._WS_EX_TRANSPARENT),
                 "opacity": alpha.value, "width": rectangle.right - rectangle.left,
                 "height": rectangle.bottom - rectangle.top}
+
+    def pressKeys(self, *keys):
+        for key in keys:
+            self._user32.keybd_event(key, 0, 0, 0)
+        for key in reversed(keys):
+            self._user32.keybd_event(key, 0, 2, 0)
 
     def dismiss(self, hwnd):
         if not self._user32.PostMessageW(hwnd, self._WM_CLOSE, 0, 0):
@@ -120,6 +127,6 @@ class OverlayRuntimeTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(center["clickThrough"], "Explicit mouse interception must be applied only to the overlay")
         self.assertLess(center["width"], fullscreen["width"], "Center mode must use less than a full monitor")
 
-        self.windows.dismiss(windows[0])
-        await self._waitFor(lambda: not process.running, "Local close must end the owned overlay process")
-        self.assertTrue(self.pausePath.exists(), "Local dismissal must persist the user's pause")
+        self.windows.pressKeys(0x1B)
+        await self._waitFor(lambda: not process.running, "Escape must close a dismissible overlay")
+        self.assertFalse(self.pausePath.exists(), "Ordinary Escape dismissal must not pause subsequent interventions")
