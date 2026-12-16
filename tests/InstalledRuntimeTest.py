@@ -63,6 +63,7 @@ class InstalledRuntimeTest(unittest.IsolatedAsyncioTestCase):
         shown = await session.call_tool("showOverlay", {"options": {
             "message": "Installed overlay test", "mode": "banner", "durationSeconds": 10}})
         self.assertFalse(shown.isError, "Packaged MCP must launch the packaged overlay script")
+
         try:
             async with httpx.AsyncClient(base_url=url, headers=headers, trust_env=False) as client:
                 # Allow the interpreter to parse and create its GUI; failed scripts exit before this window.

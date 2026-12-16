@@ -54,7 +54,6 @@ class DesktopAPI:
         self.app.add_api_route(InterventionResource.INTERVENTIONS, self.clear, methods=["DELETE"])
         self.app.add_api_route(InterventionResource.ALERT, self.applyAlert, methods=["PUT"])
         self.app.add_api_route(InterventionResource.ALERT, self.stopAlert, methods=["DELETE"])
-
         self.app.add_api_route(InterventionResource.OVERLAY, self.showOverlay, methods=["PUT"])
         self.app.add_api_route(InterventionResource.OVERLAY, self.hideOverlay, methods=["DELETE"])
 

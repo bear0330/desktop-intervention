@@ -22,6 +22,7 @@ class InstallationTest(unittest.TestCase):
             autoHotkey = directory / "Portable AutoHotkey.exe"
             autoHotkey.touch()
             installation.initialize(executable, autoHotkeyExecutable=autoHotkey)
+
             originalToken = installation.tokenPath.read_text(encoding="utf-8")
             config = json.loads(installation.configPath.read_text(encoding="utf-8"))
             self.assertEqual(config["negative_screen_executable"], str(executable.resolve()), "Chosen executable must be retained")

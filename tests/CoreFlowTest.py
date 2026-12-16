@@ -319,11 +319,13 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
 
                 result = await session.call_tool("setDisplayEffect", {"mode": "grayscale", "durationSeconds": 30})
                 self.assertFalse(result.isError, "Existing display effects must remain available")
+
                 for mode in ("banner", "center", "fullscreen"):
                     result = await session.call_tool("showOverlay", {"options": {
                         "mode": mode, "message": "Review current activity", "durationSeconds": 15,
                         "opacity": 0.65, "monitor": 0}})
                     self.assertFalse(result.isError, f"An assistant must be able to display a {mode} overlay")
+
                     status = await self._combinedStatus()
                     self.assertTrue(status["overlay"]["running"], "Overlay process must be owned and running")
                     self.assertEqual(status["display"]["mode"], "grayscale", "Overlay must coexist with display effects")
@@ -344,6 +346,7 @@ class CoreFlowTest(unittest.IsolatedAsyncioTestCase):
                     "message": "Temporary overlay", "durationSeconds": 2}})
                 self.assertFalse(result.isError, "A short overlay must be accepted")
                 await self._waitFor(self._overlayCleared)
+
                 result = await session.call_tool("showOverlay", {"options": {
                     "message": "Local override", "durationSeconds": 15}})
                 self.assertFalse(result.isError, "Another overlay must be accepted")

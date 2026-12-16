@@ -63,6 +63,7 @@ class ScreenOverlay {
 
         window.BackColor := this.backgroundColor
         window.SetFont("s" this.fontSize " c" this.textColor, "Segoe UI")
+
         padding := Min(32, Floor(bounds.w / 10))
         textWidth := bounds.w - 2 * padding
         message := window.AddText("x" padding " y0 w" textWidth " Center +0x80", this.message)

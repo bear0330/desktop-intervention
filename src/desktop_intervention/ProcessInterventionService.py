@@ -92,9 +92,9 @@ class ProcessInterventionService:
             raise ProcessInterventionError("Intervention process launch failed") from error
 
         self._leases[kind] = ProcessLease(options, repeatIntervalSeconds, deadline,
-                                        datetime.now(timezone.utc) + timedelta(seconds=options.durationSeconds),
-                                        now + repeatIntervalSeconds, process,
-                                        self._promotionAt(kind, now))
+                                          datetime.now(timezone.utc) + timedelta(seconds=options.durationSeconds),
+                                          now + repeatIntervalSeconds, process,
+                                          self._promotionAt(kind, now))
         return self.status()
 
     async def _advance(self, kind, lease, now):
