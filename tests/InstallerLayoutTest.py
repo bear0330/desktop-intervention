@@ -18,7 +18,10 @@ class SetupWindows:
         self._user32.EnumChildWindows.argtypes = (wintypes.HWND, self._ENUM_CALLBACK, wintypes.LPARAM)
         self._user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
         self._user32.IsWindowVisible.argtypes = (wintypes.HWND,)
-        self._user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+        self._user32.SendMessageTimeoutW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                                                    wintypes.LPARAM, wintypes.UINT, wintypes.UINT,
+                                                    ctypes.POINTER(ctypes.c_size_t))
+        self._user32.SendMessageTimeoutW.restype = wintypes.LPARAM
         self._user32.GetParent.argtypes = (wintypes.HWND,)
         self._user32.GetParent.restype = wintypes.HWND
         self._user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
@@ -46,7 +49,12 @@ class SetupWindows:
 
     def text(self, hwnd):
         buffer = ctypes.create_unicode_buffer(256)
-        self._user32.GetWindowTextW(hwnd, buffer, len(buffer))
+        result = ctypes.c_size_t()
+        # WM_GETTEXT retrieves control captions across process boundaries.
+        if not self._user32.SendMessageTimeoutW(hwnd, 0x000D, len(buffer), ctypes.addressof(buffer),
+                                                0x0002, 1000, ctypes.byref(result)):
+            raise ctypes.WinError(ctypes.get_last_error())
+
         return buffer.value.replace("&", "")
 
     def rectangle(self, hwnd):
