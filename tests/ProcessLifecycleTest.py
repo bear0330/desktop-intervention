@@ -40,7 +40,8 @@ class ProcessLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.upstream = httpx.AsyncClient(base_url=self.upstreamURL, timeout=1, trust_env=False)
         self.addAsyncCleanup(self.upstream.aclose)
         self.settings = APISettings(secrets.token_hex(32), self._availablePort(), self.upstreamURL,
-                                    self.executable, self.directory / "nircmd.exe")
+                                    self.executable, self.directory / "nircmd.exe",
+                                    self.directory / "AutoHotkey64.exe", self.directory / "pause.request")
 
     async def _waitForUpstream(self):
         deadline = asyncio.get_running_loop().time() + 10

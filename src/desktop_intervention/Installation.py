@@ -17,7 +17,7 @@ class Installation:
         self.manifestPath = self.directory / "install.config.json"
         self.pausePath = self.directory / "pause.request"
 
-    def initialize(self, negativeScreenExecutable=None, nirCmdExecutable=None, provisionTools=False):
+    def initialize(self, negativeScreenExecutable=None, nirCmdExecutable=None, autoHotkeyExecutable=None, provisionTools=False):
         self.directory.mkdir(parents=True, exist_ok=True)
         if not self.configPath.exists():
             example = self.directory / "config.example.json"
@@ -25,7 +25,8 @@ class Installation:
 
         config = json.loads(self.configPath.read_text(encoding="utf-8"))
         for package, value in ((ToolCatalog.NEGATIVE_SCREEN, negativeScreenExecutable),
-                               (ToolCatalog.NIR_CMD, nirCmdExecutable)):
+                               (ToolCatalog.NIR_CMD, nirCmdExecutable),
+                               (ToolCatalog.AUTO_HOTKEY, autoHotkeyExecutable)):
             if not value:
                 continue
 

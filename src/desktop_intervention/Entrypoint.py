@@ -38,6 +38,7 @@ class Entrypoint:
         initialize = commands.add_parser("initialize", help="Create local configuration and credentials")
         initialize.add_argument("--negative-screen", dest="negativeScreen")
         initialize.add_argument("--nir-cmd", dest="nirCmd")
+        initialize.add_argument("--auto-hotkey", dest="autoHotkey")
         commands.add_parser("pause", help="Locally pause all interventions")
         commands.add_parser("resume", help="Locally allow interventions again")
         commands.add_parser("deinitialize", help="Restore external tool configuration")
@@ -58,7 +59,8 @@ class Entrypoint:
         args = parser.parse_args(arguments)
 
         if args.command == "initialize":
-            self._installation.initialize(args.negativeScreen, args.nirCmd, provisionTools=sys.platform == "win32")
+            self._installation.initialize(args.negativeScreen, args.nirCmd, args.autoHotkey,
+                                          provisionTools=sys.platform == "win32")
             self._installation.prepareEnvironment()
             settings = APISettings.load()
             if sys.platform == "win32":
