@@ -28,7 +28,7 @@ class OverlayWindows:
         self._user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
         self._user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
         self._user32.GetLayeredWindowAttributes.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD),
-                                                            ctypes.POINTER(wintypes.BYTE), ctypes.POINTER(wintypes.DWORD))
+                                                            ctypes.POINTER(ctypes.c_ubyte), ctypes.POINTER(wintypes.DWORD))
         self._user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
     def find(self, pid):
@@ -57,7 +57,7 @@ class OverlayWindows:
         if not self._user32.GetWindowRect(hwnd, ctypes.byref(rectangle)):
             raise ctypes.WinError(ctypes.get_last_error())
 
-        alpha = wintypes.BYTE()
+        alpha = ctypes.c_ubyte()
         flags = wintypes.DWORD()
         if not self._user32.GetLayeredWindowAttributes(hwnd, None, ctypes.byref(alpha), ctypes.byref(flags)):
             raise ctypes.WinError(ctypes.get_last_error())

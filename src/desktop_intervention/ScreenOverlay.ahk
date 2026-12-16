@@ -119,7 +119,7 @@ class ScreenOverlay {
 
 try {
     ScreenOverlay(A_Args).run()
-} catch Error as error {
-    FileAppend(error.Message . Chr(10), "**", "UTF-8")
+} catch Error as failure {
+    FileAppend(failure.Message . Chr(10), "**", "UTF-8")
     ExitApp(1)
 }
